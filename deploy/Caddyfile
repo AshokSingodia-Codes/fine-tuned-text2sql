@@ -1,0 +1,31 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+http://{$DOMAIN:localhost} {
+	redir https://{host}{uri} permanent
+}
+
+{$DOMAIN:localhost} {
+	tls {$TLS_MODE:internal}
+
+	request_body {
+		max_size 52MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy api:8000 {
+		header_down -Server
+	}
+}

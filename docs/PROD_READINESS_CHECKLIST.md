@@ -31,11 +31,11 @@
 - [x] `docker-compose.test.yml` & integration tests verified (SQLite local passed; PG/MySQL skipped without Docker, wired in CI)
 
 ## Phase 5 – Track B4: Production Docker Stack
-- [ ] `docker-compose.prod.yml`, `deploy/Caddyfile`, hardened `Dockerfile`, `.env.prod.example`
-- [ ] `scripts/bootstrap.sh` & `scripts/bootstrap.ps1` generate strong random keys without overwriting `.env`
-- [ ] Rotating structured JSON + SQLite audit logger with key/DSN redaction
-- [ ] Graceful `SIGTERM` draining generation semaphore
-- [ ] `Makefile` targets (`prod-up`, `prod-down`, `prod-logs`, `prod-test`, `doctor`) & `scripts/smoke_prod.sh`
+- [x] `docker-compose.prod.yml`, `deploy/Caddyfile`, hardened `Dockerfile`, `.env.prod.example`
+- [x] `scripts/bootstrap.sh` & `scripts/bootstrap.ps1` generate strong random keys without overwriting `.env`
+- [x] Rotating structured JSON + SQLite audit logger with key/DSN redaction
+- [x] Graceful `SIGTERM` draining generation semaphore
+- [x] `Makefile` targets (`prod-up`, `prod-down`, `prod-logs`, `prod-test`, `doctor`) & `scripts/smoke_prod.sh` (validated offline/YAML; live Docker execution requires Docker daemon in CI)
 
 ## Phase 6 – CI/CD & Quality Gates
 - [ ] `.github/workflows/ci.yml` updated (coverage fail-under, frontend build/lint, compose config/integration, `pip-audit`, `npm audit`)

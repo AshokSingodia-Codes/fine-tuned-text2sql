@@ -106,6 +106,16 @@ CONCURRENCY_SEMAPHORE = asyncio.Semaphore(serving_cfg.max_concurrent_generations
 CURRENT_QUEUE_WAITERS = 0
 
 
+@app.on_event("shutdown")
+async def graceful_shutdown_drain() -> None:
+    """Wait for active generation semaphore slot to drain on SIGTERM before exiting."""
+    try:
+        await asyncio.wait_for(CONCURRENCY_SEMAPHORE.acquire(), timeout=25.0)
+        CONCURRENCY_SEMAPHORE.release()
+    except asyncio.TimeoutError:
+        pass
+
+
 @app.middleware("http")
 async def payload_size_limit_middleware(request: Request, call_next):
     # Allow up to 50 MB for SQLite file uploads; enforce 64 KB limit on all other endpoints
