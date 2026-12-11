@@ -42,8 +42,8 @@
 - [x] `.pre-commit-config.yaml` includes ruff + `scan_secrets.py`
 
 ## Phase 7 – Documentation
-- [ ] `README.md` top section rewritten (scope, licensing notice, 3-command production quickstart, Postgres/MySQL scope update)
-- [ ] `docs/PRODUCTION.md`, `docs/DB_ROLES.md`, updated `docs/LOCAL_INSTALL.md`
+- [x] `README.md` top section rewritten (scope, licensing notice, 3-command production quickstart, Postgres/MySQL scope update)
+- [x] `docs/PRODUCTION.md`, `docs/DB_ROLES.md`, updated `docs/LOCAL_INSTALL.md`
 
 ## Phase 8 – Final Verification & Report
 - [ ] Clean verification run & `PRODUCTION_READINESS_REPORT.md` written

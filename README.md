@@ -3,9 +3,23 @@
 [![CI](https://github.com/AshokSingodia-Codes/fine-tuned-text2sql/actions/workflows/ci.yml/badge.svg)](https://github.com/AshokSingodia-Codes/fine-tuned-text2sql/actions)
 [![Hugging Face Model](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model%20Hub-yellow.svg)](https://huggingface.co/Ashoksainibadu/fine-tuned-text2sql)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-yellow.svg)](LICENSE)
 
-An end-to-end production text-to-SQL system that translates natural language questions into executable SQLite queries, validates them through AST safety guardrails, executes them within a hardened read-only SQLite sandbox, and returns formatted tabular results.
+An end-to-end Text-to-SQL Assistant translating plain English into safe, AST-validated queries across **SQLite, PostgreSQL, and MySQL**—with a guided local CLI (`t2s`), React Web UI (`t2s ui`), and a hardened self-hosted Docker Compose + Caddy TLS stack.
+
+> [!IMPORTANT]
+> **License Separation (Research vs. Commercial Use):**
+> - **Code & Guardrails (`src/`, `frontend/`, `deploy/`):** **MIT License** ([`LICENSE`](LICENSE)).
+> - **Bundled `Qwen2.5-Coder-3B-Instruct` GGUF Weights:** **Qwen Research License (non-commercial research/demo only)** ([`NOTICE`](NOTICE)).
+> - **Commercial Production Path:** Serve an **Apache-2.0 / MIT** model via `MODEL_BACKEND=openai_compat` (`vLLM` or `llama-server`); see [`docs/COMMERCIAL_MODEL_RUNBOOK.md`](docs/COMMERCIAL_MODEL_RUNBOOK.md).
+
+### Production Quickstart (Self-Hosted HTTPS in 3 Commands)
+
+```bash
+git clone https://github.com/AshokSingodia-Codes/fine-tuned-text2sql.git && cd fine-tuned-text2sql
+./scripts/bootstrap.sh && make prod-up
+```
+Open **`https://localhost`** (Caddy internal TLS, fail-closed `API_KEY` / `ADMIN_API_KEY`, read-only DB sandboxing). See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for GPU (`--profile gpu`), CPU (`--profile cpu`), and PostgreSQL/MySQL roles ([`docs/DB_ROLES.md`](docs/DB_ROLES.md)).
 
 ---
 
@@ -232,18 +246,24 @@ All settings can be configured via environment variables or a `.env` file:
 
 ---
 
-## 7. Docker Containerization
+## 7. Docker Containerization & Production Stack
 
-### Building and Running Locally
+### Production Compose Stack (Recommended for Teams)
+See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for the Caddy TLS reverse proxy (`80`/`443`), non-root read-only API container, and optional internal `llm-gpu` (`vLLM`) / `llm-cpu` (`llama-server`) services:
+```bash
+./scripts/bootstrap.sh
+make prod-up
+```
+
+### Single-Container Demo Build
 ```bash
 docker build -t fine-tuned-text2sql:latest .
-docker run -p 8000:7860 -e MODEL_BACKEND=mock fine-tuned-text2sql:latest
+docker run -p 8000:7860 -e MODEL_BACKEND=mock -e ENV=development -e DISABLE_AUTH=true fine-tuned-text2sql:latest
 ```
 
 > [!NOTE]
 > **Container Verification Status:**
-> Docker execution is **not verified on the author's local Windows machine** because Docker is not installed on this host (`docker : The term 'docker' is not recognized`).
-> CI workflow includes a container build and /healthz and /ready smoke test; CI green.
+> Docker execution is **not verified on the author's local Windows machine** because Docker is not installed on this host (`docker : The term 'docker' is not recognized`). Container builds, `docker-compose.prod.yml config`, and `/healthz` / `/ready` + multi-DB integration tests run in GitHub Actions CI.
 
 ---
 
@@ -304,6 +324,10 @@ All evaluation numbers are produced empirically by automated evaluation scripts 
 - **Layer 1: AST Parsing**: Validates SQL grammar prior to execution, preventing statement stacking and DDL operations.
 - **Layer 2: Read-Only Authorizer**: Mounts databases via SQLite C-level read-only URI hooks (and `SET TRANSACTION READ ONLY` on PostgreSQL / MySQL), neutralizing bypasses that escape parser AST inspection.
 - **Layer 3: Isolated Transactional Writes (`--allow-writes`)**: Writes never share the read pipeline; they require confirmed row previews, strict primary-key parameterized SQL, extra row-count / table-name friction on risky edits, and automatic SQLite online snapshots (`/undo`).
+
+### Scope & Roadmap
+- **Supported & In Scope:** SQLite, PostgreSQL, and MySQL (`SELECT`-only HTTP API via least-privilege roles and `SET TRANSACTION READ ONLY`; opt-in transactional writes in the `t2s` CLI), Docker Compose, Caddy TLS, and commercial-safe `openai_compat` inference (`vLLM` / `llama-server`).
+- **Out of Scope:** Kubernetes, SSO/SAML/Okta, Snowflake, BigQuery, Redshift, Databricks, Oracle, and SQL Server.
 
 ### Known Limitations (Rule R9)
 1. **Spider-Only Benchmark Training**: Fine-tuned on SQLite Spider training pairs; cross-dialect PostgreSQL/MySQL support uses SQLite-to-target transpilation (`results/multidb_latest.json`: 77.5% SQLite EX and 100% transpiled AST validity across 40 Chinook queries; live PG/MySQL server execution tested via Docker CI). Enterprise data warehouses (Snowflake, BigQuery, Redshift, Databricks, Oracle, SQL Server) remain out of scope.

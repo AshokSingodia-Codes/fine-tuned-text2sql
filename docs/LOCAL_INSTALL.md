@@ -362,3 +362,11 @@ Even if the model generates a malicious query, layers 2 and 3 prevent execution.
 
 **`Database 'mydb' not found` on the server**
 → The server only serves databases in `DB_DIR`. Restart with `DB_DIR=/your/path make serve` or use the upload endpoint.
+
+---
+
+## 10. Production & Commercial Deployment Pointers
+
+- **Self-Hosted HTTPS Stack (Caddy + Docker Compose):** See [PRODUCTION.md](PRODUCTION.md) (`./scripts/bootstrap.sh && make prod-up`).
+- **Commercial Apache-2.0 / MIT Serving (`openai_compat`):** See [COMMERCIAL_MODEL_RUNBOOK.md](COMMERCIAL_MODEL_RUNBOOK.md) for `vLLM` / `llama-server` on port `8001`.
+- **PostgreSQL / MySQL Least-Privilege Roles:** See [DB_ROLES.md](DB_ROLES.md) and templates under `deploy/sql/`.
