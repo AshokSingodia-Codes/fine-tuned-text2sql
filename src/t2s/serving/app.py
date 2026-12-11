@@ -15,7 +15,13 @@ from t2s.db.resolve import SUPPORTED_SQLITE_EXTENSIONS
 from t2s.gen.backends import UpstreamServiceError
 from t2s.gen.model_resolver import DEFAULT_GGUF_FILENAME, DEFAULT_HF_REPO_ID, resolve_model_path
 from t2s.serving.audit import default_audit_logger
-from t2s.serving.auth import verify_api_key
+from t2s.serving.auth import (
+    is_production_env,
+    is_upload_allowed,
+    validate_production_security_config,
+    verify_admin_key,
+    verify_api_key,
+)
 from t2s.serving.metrics import (
     BLOCKED_COUNT,
     LATENCY_HISTOGRAM,
@@ -37,6 +43,7 @@ from t2s.serving.service import Text2SQLService
 
 app_cfg = AppConfig.load()
 serving_cfg = app_cfg.serving
+validate_production_security_config()
 
 app = FastAPI(
     title="Guarded Text-to-SQL API",
@@ -140,23 +147,35 @@ def readiness_check() -> Dict[str, Any]:
         "status": "ready",
         "backend": backend_name,
         "is_mock": service.is_mock,
-        "auth_required": os.getenv("DISABLE_AUTH", "false").lower() != "true",
+        "auth_required": is_production_env()
+        or os.getenv("DISABLE_AUTH", "false").lower() != "true",
         "model_loaded": True,
         "concurrency_limit": serving_cfg.max_concurrent_generations,
     }
 
 
+@app.get("/v1/config", tags=["System"])
+def get_client_config() -> Dict[str, Any]:
+    """Return non-sensitive UI/client feature flags (never exposes keys or DSNs)."""
+    return {
+        "allow_db_upload": is_upload_allowed(),
+        "auth_required": is_production_env()
+        or os.getenv("DISABLE_AUTH", "false").lower() != "true",
+        "admin_key_required": is_production_env() or bool(os.getenv("ADMIN_API_KEY", "").strip()),
+        "writes_enabled": False,
+        "is_mock": service.is_mock,
+    }
+
+
 @app.get("/metrics", tags=["System"])
-def metrics(request: Request, api_key: str = Depends(verify_api_key)) -> Response:
+def metrics(request: Request, admin_role: str = Depends(verify_admin_key)) -> Response:
     profile = os.getenv("APP_PROFILE", "dev").lower()
     if profile == "demo":
         # In demo profile, metrics are disabled to prevent leakage
         raise HTTPException(status_code=403, detail="Metrics endpoint disabled in demo profile")
 
-    if serving_cfg.enable_metrics_auth:
-        # Require admin or valid API key when auth enabled
-        if not api_key:
-            raise HTTPException(status_code=401, detail="Authentication required for /metrics")
+    if serving_cfg.enable_metrics_auth and not admin_role:
+        raise HTTPException(status_code=401, detail="Authentication required for /metrics")
 
     return Response(content=get_prometheus_metrics(), media_type="text/plain")
 
@@ -227,15 +246,23 @@ service.db_registry.register_upload_dir(str(_UPLOAD_DIR))
 
 
 @app.post("/v1/databases/upload", tags=["Databases"])
-async def upload_database(file: UploadFile = File(...)) -> Dict[str, Any]:
+async def upload_database(
+    file: UploadFile = File(...),
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, Any]:
     """Accept a user-provided .sqlite file and register it for querying.
 
     Constraints enforced:
-    - File must end in .sqlite or .db
+    - Disabled cleanly (403) when ALLOW_DB_UPLOAD=false
+    - File must end in .sqlite, .sqlite3, .db, or .db3
     - File size capped at 50 MB
     - db_id sanitised to alphanumeric + underscore only
     - Runs in the same read-only sandbox as built-in databases
     """
+    if not is_upload_allowed():
+        raise HTTPException(
+            status_code=403, detail="Database uploads are disabled by server policy."
+        )
     max_bytes = 50 * 1024 * 1024  # 50 MB
     fname = file.filename or ""
     if not fname.lower().endswith(SUPPORTED_SQLITE_EXTENSIONS):
@@ -298,8 +325,12 @@ async def upload_database(file: UploadFile = File(...)) -> Dict[str, Any]:
 
 
 @app.delete("/v1/databases/{db_id}", tags=["Databases"])
-def delete_database(db_id: str) -> Dict[str, Any]:
+def delete_database(db_id: str, _admin: str = Depends(verify_admin_key)) -> Dict[str, Any]:
     """Delete a user-uploaded database. Built-in Spider databases cannot be deleted."""
+    if not is_upload_allowed():
+        raise HTTPException(
+            status_code=403, detail="Database uploads/deletions are disabled by server policy."
+        )
     import re
 
     if not re.match(r"^[a-zA-Z0-9_]+$", db_id):

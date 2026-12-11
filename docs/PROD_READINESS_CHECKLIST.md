@@ -17,11 +17,11 @@
 - [x] `docs/COMMERCIAL_MODEL_RUNBOOK.md` written (no fabricated numbers)
 
 ## Phase 3 – Track B1: Fail-Closed Auth
-- [ ] `hmac.compare_digest` in `auth.py`
-- [ ] `ENV=production` refuses startup if `DISABLE_AUTH=true` or weak/default `API_KEY`
-- [ ] `ADMIN_API_KEY` gates `/metrics`, upload, delete in production
-- [ ] `ALLOW_DB_UPLOAD=false` disables upload endpoint + hides UI upload zone via `/v1/config`
-- [ ] Auth & admin unit tests pass
+- [x] `hmac.compare_digest` in `auth.py`
+- [x] `ENV=production` refuses startup if `DISABLE_AUTH=true` or weak/default `API_KEY`
+- [x] `ADMIN_API_KEY` gates `/metrics`, upload, delete in production
+- [x] `ALLOW_DB_UPLOAD=false` disables upload endpoint + hides UI upload zone via `/v1/config`
+- [x] Auth & admin unit tests pass
 
 ## Phase 4 – Track B2/B3: PostgreSQL & MySQL HTTP API
 - [ ] `T2S_PROD_DB_URL` / `T2S_PROD_PG_URL` / `T2S_PROD_MYSQL_URL` registered read-only at startup
