@@ -1,0 +1,918 @@
+{
+  "metadata": {
+    "date": "2026-12-11T11:58:08.074002+00:00",
+    "git_commit_hash": "ee42f9e5707bd755281d5ed85330a590e0787742",
+    "model_name": "models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+    "dataset_split": "chinook_baseline_15",
+    "seed": 42,
+    "backend": "llama_cpp",
+    "db_path": "db/seeds/chinook.sqlite"
+  },
+  "summary": {
+    "total_questions": 15,
+    "allowed_count": 15,
+    "non_empty_rows_count": 15,
+    "fenced_output_count": 0,
+    "prose_output_count": 0,
+    "multiple_statements_count": 0
+  },
+  "results": [
+    {
+      "index": 1,
+      "question": "How many artists are there?",
+      "returncode": 0,
+      "wall_sec": 40.898,
+      "sql": "SELECT COUNT(*) FROM ARTIST",
+      "initial_attempt_sql": "SELECT COUNT(*) FROM ARTIST",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "COUNT(*)"
+      ],
+      "rows": [
+        [
+          275
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT COUNT(*) FROM ARTIST",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 16.7,
+        "inference_ms": 34770.74,
+        "self_correction_ms": 115.0,
+        "total_ms": 34914.68
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 2,
+      "question": "List all genres in the database.",
+      "returncode": 0,
+      "wall_sec": 51.563,
+      "sql": "SELECT Name FROM GENRE",
+      "initial_attempt_sql": "SELECT Name FROM GENRE",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "Name"
+      ],
+      "rows": [
+        [
+          "Rock"
+        ],
+        [
+          "Jazz"
+        ],
+        [
+          "Metal"
+        ],
+        [
+          "Alternative & Punk"
+        ],
+        [
+          "Rock And Roll"
+        ],
+        [
+          "Blues"
+        ],
+        [
+          "Latin"
+        ],
+        [
+          "Reggae"
+        ],
+        [
+          "Pop"
+        ],
+        [
+          "Soundtrack"
+        ],
+        [
+          "Bossa Nova"
+        ],
+        [
+          "Easy Listening"
+        ],
+        [
+          "Heavy Metal"
+        ],
+        [
+          "R&B/Soul"
+        ],
+        [
+          "Electronica/Dance"
+        ],
+        [
+          "World"
+        ],
+        [
+          "Hip Hop/Rap"
+        ],
+        [
+          "Science Fiction"
+        ],
+        [
+          "TV Shows"
+        ],
+        [
+          "Sci Fi & Fantasy"
+        ],
+        [
+          "Drama"
+        ],
+        [
+          "Comedy"
+        ],
+        [
+          "Alternative"
+        ],
+        [
+          "Classical"
+        ],
+        [
+          "Opera"
+        ]
+      ],
+      "row_count": 25,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT Name FROM GENRE",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 7.56,
+        "inference_ms": 45264.25,
+        "self_correction_ms": 149.54,
+        "total_ms": 45433.47
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 3,
+      "question": "Find the names of all albums by the artist AC/DC.",
+      "returncode": 0,
+      "wall_sec": 47.958,
+      "sql": "SELECT Title FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId WHERE T2.Name  =  \"AC/DC\"",
+      "initial_attempt_sql": "SELECT Title FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId WHERE T2.Name  =  \"AC/DC\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "Title"
+      ],
+      "rows": [
+        [
+          "For Those About To Rock We Salute You"
+        ],
+        [
+          "Let There Be Rock"
+        ]
+      ],
+      "row_count": 2,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT Title FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId WHERE T2.Name  =  \"AC/DC\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 13.47,
+        "inference_ms": 42435.42,
+        "self_correction_ms": 146.42,
+        "total_ms": 42617.74
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 4,
+      "question": "What are the top 5 longest tracks by duration in milliseconds?",
+      "returncode": 0,
+      "wall_sec": 37.202,
+      "sql": "SELECT Name FROM TRACK ORDER BY Milliseconds DESC LIMIT 5",
+      "initial_attempt_sql": "SELECT Name FROM TRACK ORDER BY Milliseconds DESC LIMIT 5",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "Name"
+      ],
+      "rows": [
+        [
+          "Occupation / Precipice"
+        ],
+        [
+          "Through a Looking Glass"
+        ],
+        [
+          "Greetings from Earth, Pt. 1"
+        ],
+        [
+          "The Man With Nine Lives"
+        ],
+        [
+          "Battlestar Galactica, Pt. 2"
+        ]
+      ],
+      "row_count": 5,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT Name FROM TRACK ORDER BY Milliseconds DESC LIMIT 5",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 7.19,
+        "inference_ms": 32910.21,
+        "self_correction_ms": 102.12,
+        "total_ms": 33033.07
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 5,
+      "question": "How many customers live in Brazil?",
+      "returncode": 0,
+      "wall_sec": 33.256,
+      "sql": "SELECT COUNT(*) FROM CUSTOMER WHERE Country  =  \"Brazil\"",
+      "initial_attempt_sql": "SELECT COUNT(*) FROM CUSTOMER WHERE Country  =  \"Brazil\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "COUNT(*)"
+      ],
+      "rows": [
+        [
+          5
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT COUNT(*) FROM CUSTOMER WHERE Country  =  \"Brazil\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 6.0,
+        "inference_ms": 29189.24,
+        "self_correction_ms": 102.06,
+        "total_ms": 29307.34
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 6,
+      "question": "What is the total invoice amount for each billing country?",
+      "returncode": 0,
+      "wall_sec": 32.809,
+      "sql": "SELECT BillingCountry ,  SUM(Total) FROM Invoice GROUP BY BillingCountry",
+      "initial_attempt_sql": "SELECT BillingCountry ,  SUM(Total) FROM Invoice GROUP BY BillingCountry",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "BillingCountry",
+        "SUM(Total)"
+      ],
+      "rows": [
+        [
+          "Argentina",
+          37.62
+        ],
+        [
+          "Australia",
+          37.62
+        ],
+        [
+          "Austria",
+          42.62
+        ],
+        [
+          "Belgium",
+          37.62
+        ],
+        [
+          "Brazil",
+          190.1
+        ],
+        [
+          "Canada",
+          303.96
+        ],
+        [
+          "Chile",
+          46.62
+        ],
+        [
+          "Czech Republic",
+          90.24
+        ],
+        [
+          "Denmark",
+          37.62
+        ],
+        [
+          "Finland",
+          41.62
+        ],
+        [
+          "France",
+          195.1
+        ],
+        [
+          "Germany",
+          156.48
+        ],
+        [
+          "Hungary",
+          45.62
+        ],
+        [
+          "India",
+          75.26
+        ],
+        [
+          "Ireland",
+          45.62
+        ],
+        [
+          "Italy",
+          37.62
+        ],
+        [
+          "Netherlands",
+          40.62
+        ],
+        [
+          "Norway",
+          39.62
+        ],
+        [
+          "Poland",
+          37.62
+        ],
+        [
+          "Portugal",
+          77.24
+        ],
+        [
+          "Spain",
+          37.62
+        ],
+        [
+          "Sweden",
+          38.62
+        ],
+        [
+          "USA",
+          523.06
+        ],
+        [
+          "United Kingdom",
+          112.86
+        ]
+      ],
+      "row_count": 24,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT BillingCountry ,  SUM(Total) FROM Invoice GROUP BY BillingCountry",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 4.24,
+        "inference_ms": 29180.37,
+        "self_correction_ms": 100.04,
+        "total_ms": 29305.41
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 7,
+      "question": "List the first and last names of all employees who are Sales Support Agents.",
+      "returncode": 0,
+      "wall_sec": 33.332,
+      "sql": "SELECT FirstName ,  LastName FROM EMPLOYEE WHERE Title  =  \"Sales Support Agent\"",
+      "initial_attempt_sql": "SELECT FirstName ,  LastName FROM EMPLOYEE WHERE Title  =  \"Sales Support Agent\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "FirstName",
+        "LastName"
+      ],
+      "rows": [
+        [
+          "Jane",
+          "Peacock"
+        ],
+        [
+          "Margaret",
+          "Park"
+        ],
+        [
+          "Steve",
+          "Johnson"
+        ]
+      ],
+      "row_count": 3,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT FirstName ,  LastName FROM EMPLOYEE WHERE Title  =  \"Sales Support Agent\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 5.19,
+        "inference_ms": 29569.67,
+        "self_correction_ms": 94.0,
+        "total_ms": 29679.4
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 8,
+      "question": "Which artist has the most albums?",
+      "returncode": 0,
+      "wall_sec": 36.458,
+      "sql": "SELECT T2.Name FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId GROUP BY T2.Name ORDER BY COUNT(*) DESC LIMIT 1",
+      "initial_attempt_sql": "SELECT T2.Name FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId GROUP BY T2.Name ORDER BY COUNT(*) DESC LIMIT 1",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "Name"
+      ],
+      "rows": [
+        [
+          "Iron Maiden"
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT T2.Name FROM ALBUM AS T1 JOIN ARTIST AS T2 ON T1.ArtistId  =  T2.ArtistId GROUP BY T2.Name ORDER BY COUNT(*) DESC LIMIT 1",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 9.56,
+        "inference_ms": 32579.87,
+        "self_correction_ms": 116.05,
+        "total_ms": 32716.46
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 9,
+      "question": "What is the average unit price of tracks in the Rock genre?",
+      "returncode": 0,
+      "wall_sec": 42.623,
+      "sql": "SELECT AVG(UnitPrice) FROM GENRE AS T1 JOIN TRACK AS T2 ON T1.GenreId  =  T2.GenreId WHERE T1.Name  =  \"Rock\"",
+      "initial_attempt_sql": "SELECT AVG(UnitPrice) FROM GENRE AS T1 JOIN TRACK AS T2 ON T1.GenreId  =  T2.GenreId WHERE T1.Name  =  \"Rock\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "AVG(UnitPrice)"
+      ],
+      "rows": [
+        [
+          0.99
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT AVG(UnitPrice) FROM GENRE AS T1 JOIN TRACK AS T2 ON T1.GenreId  =  T2.GenreId WHERE T1.Name  =  \"Rock\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 4.7,
+        "inference_ms": 38219.97,
+        "self_correction_ms": 115.57,
+        "total_ms": 38347.84
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 10,
+      "question": "Find the names of customers who have spent more than 40 in total.",
+      "returncode": 0,
+      "wall_sec": 43.917,
+      "sql": "SELECT T1.FirstName ,  T1.LastName FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId GROUP BY T1.CustomerId HAVING SUM(T2.total)  >  40",
+      "initial_attempt_sql": "SELECT T1.FirstName ,  T1.LastName FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId GROUP BY T1.CustomerId HAVING SUM(T2.total)  >  40",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "FirstName",
+        "LastName"
+      ],
+      "rows": [
+        [
+          "Franti\u0161ek",
+          "Wichterlov\u00e1"
+        ],
+        [
+          "Helena",
+          "Hol\u00fd"
+        ],
+        [
+          "Astrid",
+          "Gruber"
+        ],
+        [
+          "Frank",
+          "Ralston"
+        ],
+        [
+          "Victor",
+          "Stevens"
+        ],
+        [
+          "Richard",
+          "Cunningham"
+        ],
+        [
+          "Julia",
+          "Barnett"
+        ],
+        [
+          "Fynn",
+          "Zimmermann"
+        ],
+        [
+          "Isabelle",
+          "Mercier"
+        ],
+        [
+          "Terhi",
+          "H\u00e4m\u00e4l\u00e4inen"
+        ],
+        [
+          "Ladislav",
+          "Kov\u00e1cs"
+        ],
+        [
+          "Hugh",
+          "O'Reilly"
+        ],
+        [
+          "Johannes",
+          "Van der Berg"
+        ],
+        [
+          "Luis",
+          "Rojas"
+        ]
+      ],
+      "row_count": 14,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT T1.FirstName ,  T1.LastName FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId GROUP BY T1.CustomerId HAVING SUM(T2.total)  >  40",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 4.47,
+        "inference_ms": 39254.99,
+        "self_correction_ms": 101.39,
+        "total_ms": 39376.25
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 11,
+      "question": "How many playlists exist in the database?",
+      "returncode": 0,
+      "wall_sec": 37.901,
+      "sql": "SELECT COUNT(*) FROM Playlist;",
+      "initial_attempt_sql": "SELECT COUNT(*) FROM Playlist;",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "COUNT(*)"
+      ],
+      "rows": [
+        [
+          18
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT COUNT(*) FROM Playlist;",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 7.25,
+        "inference_ms": 33417.84,
+        "self_correction_ms": 101.74,
+        "total_ms": 33535.51
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 12,
+      "question": "Which album has the highest number of tracks?",
+      "returncode": 0,
+      "wall_sec": 36.058,
+      "sql": "SELECT T1.Title FROM ALBUM AS T1 JOIN TRACK AS T2 ON T1.AlbumId  =  T2.AlbumId GROUP BY T1.Title ORDER BY COUNT(*) DESC LIMIT 1",
+      "initial_attempt_sql": "SELECT T1.Title FROM ALBUM AS T1 JOIN TRACK AS T2 ON T1.AlbumId  =  T2.AlbumId GROUP BY T1.Title ORDER BY COUNT(*) DESC LIMIT 1",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "Title"
+      ],
+      "rows": [
+        [
+          "Greatest Hits"
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT T1.Title FROM ALBUM AS T1 JOIN TRACK AS T2 ON T1.AlbumId  =  T2.AlbumId GROUP BY T1.Title ORDER BY COUNT(*) DESC LIMIT 1",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 6.87,
+        "inference_ms": 31886.97,
+        "self_correction_ms": 91.76,
+        "total_ms": 31997.43
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 13,
+      "question": "List all tracks composed by Johann Sebastian Bach.",
+      "returncode": 0,
+      "wall_sec": 31.706,
+      "sql": "SELECT * FROM TRACK WHERE Composer  =  \"Johann Sebastian Bach\"",
+      "initial_attempt_sql": "SELECT * FROM TRACK WHERE Composer  =  \"Johann Sebastian Bach\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "TrackId",
+        "Name",
+        "AlbumId",
+        "MediaTypeId",
+        "GenreId",
+        "Composer",
+        "Milliseconds",
+        "Bytes",
+        "UnitPrice"
+      ],
+      "rows": [
+        [
+          3407,
+          "Concerto for 2 Violins in D Minor, BWV 1043: I. Vivace",
+          276,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          193722,
+          3192890,
+          0.99
+        ],
+        [
+          3408,
+          "Aria Mit 30 Ver\u00e4nderungen, BWV 988 \"Goldberg Variations\": Aria",
+          277,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          120463,
+          2081895,
+          0.99
+        ],
+        [
+          3409,
+          "Suite for Solo Cello No. 1 in G Major, BWV 1007: I. Pr\u00e9lude",
+          278,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          143288,
+          2315495,
+          0.99
+        ],
+        [
+          3430,
+          "Toccata and Fugue in D Minor, BWV 565: I. Toccata",
+          297,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          153901,
+          2649938,
+          0.99
+        ],
+        [
+          3433,
+          "Concerto No.2 in F Major, BWV1047, I. Allegro",
+          300,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          307244,
+          5064553,
+          0.99
+        ],
+        [
+          3482,
+          "Suite No. 3 in D, BWV 1068: III. Gavotte I & II",
+          327,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          225933,
+          3847164,
+          0.99
+        ],
+        [
+          3490,
+          "Partita in E Major, BWV 1006A: I. Prelude",
+          335,
+          2,
+          24,
+          "Johann Sebastian Bach",
+          285673,
+          4744929,
+          0.99
+        ]
+      ],
+      "row_count": 7,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT * FROM TRACK WHERE Composer  =  \"Johann Sebastian Bach\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 5.45,
+        "inference_ms": 28102.5,
+        "self_correction_ms": 92.25,
+        "total_ms": 28209.1
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 14,
+      "question": "What is the total revenue generated in the year 2009?",
+      "returncode": 0,
+      "wall_sec": 35.512,
+      "sql": "SELECT SUM(T2.Total) FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId WHERE T2.InvoiceDate LIKE \"2009%\"",
+      "initial_attempt_sql": "SELECT SUM(T2.Total) FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId WHERE T2.InvoiceDate LIKE \"2009%\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "SUM(T2.Total)"
+      ],
+      "rows": [
+        [
+          449.46
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT SUM(T2.Total) FROM CUSTOMER AS T1 JOIN INVOICE AS T2 ON T1.CustomerId  =  T2.CustomerId WHERE T2.InvoiceDate LIKE \"2009%\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 5.06,
+        "inference_ms": 31886.06,
+        "self_correction_ms": 86.62,
+        "total_ms": 31985.01
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    },
+    {
+      "index": 15,
+      "question": "How many tracks are in the playlist named Grunge?",
+      "returncode": 0,
+      "wall_sec": 36.976,
+      "sql": "SELECT COUNT(*) FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId  =  T2.PlaylistId JOIN Track AS T3 ON T2.TrackId  =  T3.TrackId WHERE T1.Name  =  \"Grunge\"",
+      "initial_attempt_sql": "SELECT COUNT(*) FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId  =  T2.PlaylistId JOIN Track AS T3 ON T2.TrackId  =  T3.TrackId WHERE T1.Name  =  \"Grunge\"",
+      "allowed": true,
+      "reasons": [],
+      "columns": [
+        "COUNT(*)"
+      ],
+      "rows": [
+        [
+          15
+        ]
+      ],
+      "row_count": 1,
+      "attempts": [
+        {
+          "attempt_index": 0,
+          "sql": "SELECT COUNT(*) FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId  =  T2.PlaylistId JOIN Track AS T3 ON T2.TrackId  =  T3.TrackId WHERE T1.Name  =  \"Grunge\"",
+          "status": "ok"
+        }
+      ],
+      "timings_ms": {
+        "schema_fetch_ms": 4.25,
+        "inference_ms": 33436.95,
+        "self_correction_ms": 115.9,
+        "total_ms": 33575.25
+      },
+      "output_shape": {
+        "has_fence": false,
+        "has_prose": false,
+        "has_multiple_statements": false
+      },
+      "error": null
+    }
+  ]
+}
