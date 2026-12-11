@@ -46,4 +46,6 @@
 - [x] `docs/PRODUCTION.md`, `docs/DB_ROLES.md`, updated `docs/LOCAL_INSTALL.md`
 
 ## Phase 8 – Final Verification & Report
-- [ ] Clean verification run & `PRODUCTION_READINESS_REPORT.md` written
+- [x] Final `pytest -q` (149 passed, 2 skipped), `check_phase2.py`, `ruff check .`, `ruff format --check`, `scan_secrets.py`, `eval_redteam.py`, and frontend `npm run build` passed
+- [x] Live Docker Compose (`make prod-up`, `smoke_prod.sh`, `docker-compose.test.yml`) documented as `NOT RUN – requires Docker` on Windows host (docker CLI unavailable; validated in CI)
+- [x] `PRODUCTION_READINESS_REPORT.md` written and committed on `prod-readiness`
