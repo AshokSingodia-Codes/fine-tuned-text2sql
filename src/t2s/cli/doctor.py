@@ -82,16 +82,56 @@ def run_doctor(
 
     # 4. Database access
     candidate_db = db_target
+    active_conn_dialect = "sqlite"
+    active_pw_env = ""
     if not candidate_db:
         active_name, conns = load_config()
-        if active_name and active_name in conns and conns[active_name].dialect == "sqlite":
+        if active_name and active_name in conns:
             candidate_db = conns[active_name].target
+            active_conn_dialect = conns[active_name].dialect
+            active_pw_env = conns[active_name].password_env
         else:
             repo_root = get_repo_root()
             if repo_root and (repo_root / "db" / "seeds" / "chinook.sqlite").is_file():
                 candidate_db = str(repo_root / "db" / "seeds" / "chinook.sqlite")
 
-    if candidate_db:
+    if (
+        candidate_db
+        and "://" in candidate_db
+        and active_conn_dialect in ("postgres", "postgresql", "mysql")
+    ):
+        extra = "postgres" if active_conn_dialect in ("postgres", "postgresql") else "mysql"
+        try:
+            import os
+
+            from t2s.db.adapters.sqlalchemy_adapter import MySQLAdapter, PostgresAdapter
+
+            pw = os.getenv(active_pw_env, "") if active_pw_env else None
+            cls = (
+                PostgresAdapter
+                if active_conn_dialect in ("postgres", "postgresql")
+                else MySQLAdapter
+            )
+            adapter = cls(url=candidate_db, password=pw or None)
+            schema = adapter.introspect_schema()
+            checks.append(
+                (
+                    "Database access",
+                    True,
+                    f"{candidate_db} ({active_conn_dialect}, {len(schema.tables)} tables)",
+                    "",
+                )
+            )
+        except Exception as exc:
+            checks.append(
+                (
+                    "Database access",
+                    False,
+                    str(exc),
+                    f'Install driver (`pip install ".[{extra}]"`) and check server/env credentials.',
+                )
+            )
+    elif candidate_db:
         try:
             res_db = resolve_database(candidate_db)
             checks.append(

@@ -4,6 +4,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Callable, List
 
+from t2s.db.adapters.base import SchemaModel
+
 DEFAULT_PAGE_SIZE = 25
 
 
@@ -114,6 +116,29 @@ def render_table(
 
     if truncated:
         print_fn("  Showing first 100 rows; add a filter or ask for a count.")
+
+
+def render_schema_model(
+    schema: SchemaModel,
+    db_id: str,
+    subtitle: str = "",
+    print_fn: Callable[[str], None] = print,
+) -> None:
+    """Display tables, columns, row counts, and foreign keys from a SchemaModel."""
+    header_suffix = f" ({subtitle})" if subtitle else f" ({schema.dialect})"
+    print_fn(f"\n  Schema for [{db_id}]{header_suffix}")
+    print_fn(f"  {'=' * 64}")
+    for tbl in schema.tables:
+        cnt = tbl.row_count if tbl.row_count is not None else "?"
+        print_fn(f"\n  Table: {tbl.name}  ({cnt} rows)")
+        for c in tbl.columns:
+            ctype = c.data_type or "TEXT"
+            pk = " [PK]" if c.primary_key else ""
+            nn = " NOT NULL" if not c.nullable else ""
+            print_fn(f"    - {c.name}: {ctype}{pk}{nn}")
+        for fk in tbl.foreign_keys:
+            print_fn(f"    FK: {fk.column} -> {fk.ref_table}({fk.ref_column})")
+    print_fn("")
 
 
 def render_schema_details(

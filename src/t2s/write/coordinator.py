@@ -1,10 +1,11 @@
 """Transactional write workflow coordinator (INSERT / UPDATE / DELETE + preview + confirm)."""
 
 import re
-import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from t2s.db.adapters.base import DatabaseAdapter, WriteSession
+from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
 from t2s.gen.postprocess import extract_sql
 from t2s.safety.policy import SafetyPolicy
 from t2s.serving.service import Text2SQLService
@@ -14,11 +15,11 @@ from t2s.write.intent import (
     TableSchema,
     WriteIntent,
     classify_write_intent,
-    inspect_sqlite_schema,
 )
 from t2s.write.planner import (
     WritePlan,
     WriteValidationError,
+    _quote_ident,
     build_parameterized_sql,
     translate_db_error,
     validate_write_sql,
@@ -44,14 +45,33 @@ def _coerce_value(raw_val: str, data_type: str) -> Any:
     return raw_val
 
 
+def _in_clause_params(
+    vals: List[Any], placeholder_style: str, prefix: str = "pk"
+) -> Tuple[str, Any]:
+    if placeholder_style == "qmark":
+        return ", ".join("?" for _ in vals), list(vals)
+    phs = ", ".join(f":{prefix}{i}" for i in range(len(vals)))
+    return phs, {f"{prefix}{i}": v for i, v in enumerate(vals)}
+
+
 def _validate_insert_constraints(
-    conn: sqlite3.Connection, t_schema: TableSchema, values: Dict[str, Any]
+    session: WriteSession,
+    t_schema: TableSchema,
+    values: Dict[str, Any],
+    dialect: str = "sqlite",
 ) -> None:
     """Validate NOT NULL, UNIQUE, and foreign-key existence before running INSERT."""
-    cur = conn.cursor()
+    ph_style = "qmark" if dialect == "sqlite" else "named"
+    ph = "?" if ph_style == "qmark" else ":v"
+    q_tbl = _quote_ident(t_schema.name, dialect=dialect)
+
     for col in t_schema.columns:
         # Auto-generated integer single-column PK may be omitted cleanly
-        if col.is_pk and len(t_schema.pk_columns) == 1 and "INT" in col.data_type.upper():
+        if (
+            col.is_pk
+            and len(t_schema.pk_columns) == 1
+            and any(k in col.data_type.upper() for k in ("INT", "SERIAL"))
+        ):
             continue
         if col.not_null and col.default_value is None and col.name not in values:
             raise WriteValidationError(f"Column '{col.name}' is required (NOT NULL).")
@@ -61,11 +81,13 @@ def _validate_insert_constraints(
     # Unique column check
     for ucol in t_schema.unique_columns:
         if ucol in values and values[ucol] is not None:
-            cur.execute(
-                f'SELECT 1 FROM "{t_schema.name}" WHERE "{ucol}" = ? LIMIT 1;',
-                (values[ucol],),
+            q_col = _quote_ident(ucol, dialect=dialect)
+            param: Any = (values[ucol],) if ph_style == "qmark" else {"v": values[ucol]}
+            rows = session.query_dicts(
+                f"SELECT 1 AS hit FROM {q_tbl} WHERE {q_col} = {ph} LIMIT 1;",
+                param,
             )
-            if cur.fetchone() is not None:
+            if rows:
                 raise WriteValidationError(
                     f"Value '{values[ucol]}' already exists for unique column '{ucol}'."
                 )
@@ -73,11 +95,14 @@ def _validate_insert_constraints(
     # Foreign key existence check
     for fk_col, ref_tbl, ref_col in t_schema.foreign_keys:
         if fk_col in values and values[fk_col] is not None:
-            cur.execute(
-                f'SELECT 1 FROM "{ref_tbl}" WHERE "{ref_col}" = ? LIMIT 1;',
-                (values[fk_col],),
+            q_ref_tbl = _quote_ident(ref_tbl, dialect=dialect)
+            q_ref_col = _quote_ident(ref_col, dialect=dialect)
+            param = (values[fk_col],) if ph_style == "qmark" else {"v": values[fk_col]}
+            rows = session.query_dicts(
+                f"SELECT 1 AS hit FROM {q_ref_tbl} WHERE {q_ref_col} = {ph} LIMIT 1;",
+                param,
             )
-            if cur.fetchone() is None:
+            if not rows:
                 raise WriteValidationError(
                     f"Foreign key '{fk_col}={values[fk_col]}' does not exist in '{ref_tbl}.{ref_col}'."
                 )
@@ -88,14 +113,20 @@ class WriteCoordinator:
 
     def __init__(
         self,
-        db_path: Path,
+        db_path: Optional[Path],
         db_id: str,
         service: Text2SQLService,
         allow_writes: bool = False,
         experimental_llm_writes: bool = False,
         audit_logger: Optional[WriteAuditLogger] = None,
+        adapter: Optional[DatabaseAdapter] = None,
     ) -> None:
-        self.db_path = db_path
+        if adapter is None:
+            if db_path is None:
+                raise ValueError("WriteCoordinator requires either db_path or adapter.")
+            adapter = SQLiteAdapter(Path(db_path), db_id=db_id)
+        self.adapter = adapter
+        self.db_path = db_path if db_path is not None else getattr(adapter, "db_path", None)
         self.db_id = db_id
         self.service = service
         self.allow_writes = allow_writes
@@ -112,7 +143,7 @@ class WriteCoordinator:
         print_fn: Callable[[str], None] = print,
     ) -> Optional[Dict[str, Any]]:
         """Process a potential write request. Returns None if intent is read-only."""
-        schema = inspect_sqlite_schema(self.db_path)
+        schema = self.adapter.introspect_schema().to_write_schema()
         intent = classify_write_intent(user_text, schema)
 
         if intent.kind == "read":
@@ -191,10 +222,13 @@ class WriteCoordinator:
         auto_pk = (
             t_schema.pk_columns[0]
             if len(t_schema.pk_columns) == 1
-            and "INT"
-            in next(
-                c for c in t_schema.columns if c.name == t_schema.pk_columns[0]
-            ).data_type.upper()
+            and any(
+                k
+                in next(
+                    c for c in t_schema.columns if c.name == t_schema.pk_columns[0]
+                ).data_type.upper()
+                for k in ("INT", "SERIAL")
+            )
             else None
         )
 
@@ -256,9 +290,15 @@ class WriteCoordinator:
             print_fn("  No column values provided; change cancelled.\n")
             return {"handled": True, "applied": False, "status": "cancelled"}
 
+        ph_style = "qmark" if self.adapter.dialect == "sqlite" else "named"
         plan = WritePlan(operation="INSERT", table=t_schema.name, values=values)
-        sql, params = build_parameterized_sql(plan, schema)
-        validate_write_sql(sql, "INSERT", schema, self.policy)
+        sql, params = build_parameterized_sql(
+            plan,
+            schema,
+            dialect=self.adapter.dialect,
+            placeholder_style=ph_style,
+        )
+        validate_write_sql(sql, "INSERT", schema, self.policy, dialect=self.adapter.dialect)
 
         return self._execute_transactional_plan(
             user_text=user_text,
@@ -273,6 +313,32 @@ class WriteCoordinator:
             print_fn=print_fn,
         )
 
+    def _fetch_rows_by_column_values(
+        self, table_name: str, col_name: str, vals: List[Any]
+    ) -> List[Dict[str, Any]]:
+        """Read matching preview rows strictly through the adapter's read-only path."""
+        if not vals:
+            return []
+
+        def _sql_lit(v: Any) -> str:
+            if isinstance(v, bool):
+                return "1" if v else "0"
+            if isinstance(v, (int, float)):
+                return str(v)
+            return "'" + str(v).replace("'", "''") + "'"
+
+        q_tbl = _quote_ident(table_name, dialect=self.adapter.dialect)
+        q_col = _quote_ident(col_name, dialect=self.adapter.dialect)
+        in_list = ", ".join(_sql_lit(v) for v in vals)
+        res = self.adapter.execute_read(
+            f"SELECT * FROM {q_tbl} WHERE {q_col} IN ({in_list});",
+            timeout_seconds=self.policy.timeout_seconds,
+            max_rows=self.policy.max_row_limit,
+        )
+        if not res.success:
+            return []
+        return [dict(zip(res.columns, r)) for r in res.rows]
+
     def _resolve_target_pks_from_selection(
         self,
         t_schema: TableSchema,
@@ -283,8 +349,13 @@ class WriteCoordinator:
         pk_col: Optional[str] = None
         if len(t_schema.pk_columns) == 1:
             pk_col = t_schema.pk_columns[0]
-        elif len(t_schema.pk_columns) == 0:
+        elif len(t_schema.pk_columns) == 0 and self.adapter.dialect == "sqlite":
             pk_col = "rowid"
+        elif len(t_schema.pk_columns) == 0:
+            print_fn(
+                f"  [REFUSED] Table '{t_schema.name}' has no primary key; targeted writes on {self.adapter.dialect} require a primary key."
+            )
+            return None, [], []
         else:
             print_fn(
                 f"  [REFUSED] Table '{t_schema.name}' has a composite primary key; targeted writes require a single primary key."
@@ -301,32 +372,29 @@ class WriteCoordinator:
             and last_written_context.get("pk_values")
         ):
             pks = list(last_written_context["pk_values"])
-            conn = sqlite3.connect(f"file:{self.db_path.resolve().as_posix()}?mode=ro", uri=True)
-            try:
-                conn.row_factory = sqlite3.Row
-                phs = ", ".join("?" for _ in pks)
-                cur = conn.execute(
-                    f'SELECT * FROM "{t_schema.name}" WHERE "{pk_col}" IN ({phs});',
-                    pks,
-                )
-                matched = [dict(r) for r in cur.fetchall()]
-                return pk_col, pks, matched
-            finally:
-                conn.close()
+            matched = self._fetch_rows_by_column_values(t_schema.name, pk_col, pks)
+            return pk_col, pks, matched
 
         # Run normal READ pipeline (SELECT-only model -> AST validator -> read-only executor)
-        res = self.service.process_query(
-            db_id=self.db_id,
-            question=selection_question,
-            include_sample_rows=False,
-            enable_consensus=False,
-        )
+        if self.adapter.dialect == "sqlite":
+            res = self.service.process_query(
+                db_id=self.db_id,
+                question=selection_question,
+                include_sample_rows=False,
+                enable_consensus=False,
+            )
+        else:
+            res = self.service.process_query_with_adapter(
+                adapter=self.adapter,
+                question=selection_question,
+                include_sample_rows=False,
+                enable_consensus=False,
+            )
         if not res.get("allowed"):
             print_fn(f"  Could not safely select target rows: {'; '.join(res.get('reasons', []))}")
             return pk_col, [], []
 
         select_sql = res.get("sql", "").strip().rstrip(";")
-        # Derive target PKs safely from the validated SELECT predicate or result rows
         columns = res.get("columns", [])
         rows = res.get("rows", [])
         if not rows:
@@ -338,44 +406,20 @@ class WriteCoordinator:
         )
         if col_idx is not None:
             pks = [r[col_idx] for r in rows]
-            conn = sqlite3.connect(f"file:{self.db_path.resolve().as_posix()}?mode=ro", uri=True)
-            try:
-                conn.row_factory = sqlite3.Row
-                phs = ", ".join("?" for _ in pks)
-                cur = conn.execute(
-                    f'SELECT * FROM "{t_schema.name}" WHERE "{pk_col}" IN ({phs});',
-                    pks,
-                )
-                matched = [dict(r) for r in cur.fetchall()]
-                return pk_col, pks, matched
-            finally:
-                conn.close()
+            matched = self._fetch_rows_by_column_values(t_schema.name, pk_col, pks)
+            return pk_col, pks, matched
 
-        # Re-query live PKs using the validated SELECT's FROM/WHERE if PK wasn't in SELECT list
-        conn = sqlite3.connect(f"file:{self.db_path.resolve().as_posix()}?mode=ro", uri=True)
-        try:
-            conn.row_factory = sqlite3.Row
-            # Wrap if single column returned, match against table columns when unambiguous
-            m_where = re.search(
-                r"\bWHERE\b(.+?)(?:\bORDER\b|\bLIMIT\b|\bGROUP\b|$)",
-                select_sql,
-                re.IGNORECASE | re.DOTALL,
-            )
-            if m_where and len(columns) >= 1 and columns[0] in t_schema.column_names:
-                vals = [r[0] for r in rows]
-                phs = ", ".join("?" for _ in vals)
-                cur = conn.execute(
-                    f'SELECT "{pk_col}" AS __pk, * FROM "{t_schema.name}" WHERE "{columns[0]}" IN ({phs});',
-                    vals,
-                )
-                fetched = cur.fetchall()
-                pks = [r["__pk"] for r in fetched]
-                matched = [{k: r[k] for k in r.keys() if k != "__pk"} for r in fetched]
-                return pk_col, pks, matched
-        except Exception:
-            pass
-        finally:
-            conn.close()
+        # Re-query live PKs using the validated SELECT's matched column values if PK wasn't projected
+        m_where = re.search(
+            r"\bWHERE\b(.+?)(?:\bORDER\b|\bLIMIT\b|\bGROUP\b|$)",
+            select_sql,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if m_where and len(columns) >= 1 and columns[0] in t_schema.column_names:
+            vals = [r[0] for r in rows]
+            matched = self._fetch_rows_by_column_values(t_schema.name, columns[0], vals)
+            pks = [m[pk_col] for m in matched if pk_col in m]
+            return pk_col, pks, matched
 
         return pk_col, [], []
 
@@ -412,14 +456,24 @@ class WriteCoordinator:
                 if not set_vals:
                     return {"handled": True, "applied": False, "status": "cancelled"}
 
+            ph_style = "qmark" if self.adapter.dialect == "sqlite" else "named"
             plan = WritePlan(
                 operation=op,
                 table=t_schema.name,
                 set_values=set_vals,
                 allow_unfiltered=True,
             )
-            sql, params = build_parameterized_sql(plan, schema)
-            validate_write_sql(sql, op, schema, self.policy, allow_unfiltered=True)
+            sql, params = build_parameterized_sql(
+                plan, schema, dialect=self.adapter.dialect, placeholder_style=ph_style
+            )
+            validate_write_sql(
+                sql,
+                op,
+                schema,
+                self.policy,
+                allow_unfiltered=True,
+                dialect=self.adapter.dialect,
+            )
             return self._execute_transactional_plan(
                 user_text=user_text,
                 plan=plan,
@@ -469,6 +523,7 @@ class WriteCoordinator:
                             return {"handled": True, "applied": False, "status": "error"}
                 set_vals = coerced
 
+        ph_style = "qmark" if self.adapter.dialect == "sqlite" else "named"
         plan = WritePlan(
             operation=op,
             table=t_schema.name,
@@ -477,8 +532,12 @@ class WriteCoordinator:
             where_pk_values=pk_vals,
             allow_unfiltered=False,
         )
-        sql, params = build_parameterized_sql(plan, schema)
-        validate_write_sql(sql, op, schema, self.policy, allow_unfiltered=False)
+        sql, params = build_parameterized_sql(
+            plan, schema, dialect=self.adapter.dialect, placeholder_style=ph_style
+        )
+        validate_write_sql(
+            sql, op, schema, self.policy, allow_unfiltered=False, dialect=self.adapter.dialect
+        )
 
         return self._execute_transactional_plan(
             user_text=user_text,
@@ -531,66 +590,57 @@ class WriteCoordinator:
         print_fn: Callable[[str], None],
         skip_count_challenge: bool = False,
     ) -> Dict[str, Any]:
-        # Snapshot before the first write in a session
-        if not self._snapshot_taken_in_session:
+        # Snapshot before the first write in a session (SQLite only)
+        if (
+            not self._snapshot_taken_in_session
+            and self.adapter.dialect == "sqlite"
+            and self.db_path is not None
+        ):
             snap = create_backup_snapshot(self.db_path)
             self._snapshot_taken_in_session = True
             print_fn(f"  [Snapshot saved: {snap.name}]")
 
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON;")
+        dialect = self.adapter.dialect
+        ph_style = "qmark" if dialect == "sqlite" else "named"
+        q_tbl = _quote_ident(t_schema.name, dialect=dialect)
+        q_pk = _quote_ident(pk_col, dialect=dialect)
+        session = self.adapter.begin_write()
         try:
-            conn.execute("BEGIN")
-
             if plan.operation == "INSERT":
-                _validate_insert_constraints(conn, t_schema, plan.values)
+                _validate_insert_constraints(session, t_schema, plan.values, dialect=dialect)
 
-            # Total rows before change (for >25% threshold calculation)
-            total_table_rows = conn.execute(f'SELECT COUNT(*) FROM "{t_schema.name}";').fetchone()[
-                0
-            ]
+            count_rows = session.query_dicts(f"SELECT COUNT(*) AS cnt FROM {q_tbl};")
+            total_table_rows = int(list(count_rows[0].values())[0]) if count_rows else 0
 
             # Capture before preview rows
             before_rows: List[Dict[str, Any]] = []
             if pk_vals:
-                phs = ", ".join("?" for _ in pk_vals[:5])
-                before_rows = [
-                    dict(r)
-                    for r in conn.execute(
-                        f'SELECT * FROM "{t_schema.name}" WHERE "{pk_col}" IN ({phs});',
-                        pk_vals[:5],
-                    ).fetchall()
-                ]
+                phs, pk_params = _in_clause_params(pk_vals[:5], ph_style)
+                before_rows = session.query_dicts(
+                    f"SELECT * FROM {q_tbl} WHERE {q_pk} IN ({phs});",
+                    pk_params,
+                )
             elif plan.operation in ("UPDATE", "DELETE"):
-                before_rows = [
-                    dict(r)
-                    for r in conn.execute(f'SELECT * FROM "{t_schema.name}" LIMIT 5;').fetchall()
-                ]
+                before_rows = session.query_dicts(f"SELECT * FROM {q_tbl} LIMIT 5;")
 
-            cur = conn.execute(sql, params)
-            affected = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 1
+            affected, _, inserted_pk = session.execute(sql, params)
 
             # Capture after preview rows inside uncommitted transaction
             after_rows: List[Dict[str, Any]] = []
-            inserted_pk = None
-            if plan.operation == "INSERT":
-                inserted_pk = cur.lastrowid
-                after_rows = [
-                    dict(r)
-                    for r in conn.execute(
-                        f'SELECT * FROM "{t_schema.name}" WHERE rowid = ?;', (inserted_pk,)
-                    ).fetchall()
-                ]
+            if plan.operation == "INSERT" and inserted_pk is not None:
+                id_col = "rowid" if dialect == "sqlite" else q_pk
+                ph_single = "?" if ph_style == "qmark" else ":pk0"
+                p_single: Any = (inserted_pk,) if ph_style == "qmark" else {"pk0": inserted_pk}
+                after_rows = session.query_dicts(
+                    f"SELECT * FROM {q_tbl} WHERE {id_col} = {ph_single};",
+                    p_single,
+                )
             elif plan.operation == "UPDATE" and pk_vals:
-                phs = ", ".join("?" for _ in pk_vals[:5])
-                after_rows = [
-                    dict(r)
-                    for r in conn.execute(
-                        f'SELECT * FROM "{t_schema.name}" WHERE "{pk_col}" IN ({phs});',
-                        pk_vals[:5],
-                    ).fetchall()
-                ]
+                phs, pk_params = _in_clause_params(pk_vals[:5], ph_style)
+                after_rows = session.query_dicts(
+                    f"SELECT * FROM {q_tbl} WHERE {q_pk} IN ({phs});",
+                    pk_params,
+                )
 
             print_fn(f"\n  Planned SQL: {sql}")
             print_fn(f"  {affected} row(s) will be affected.")
@@ -614,7 +664,7 @@ class WriteCoordinator:
                 except (EOFError, KeyboardInterrupt):
                     typed_cnt = ""
                 if typed_cnt != str(affected):
-                    conn.rollback()
+                    session.rollback()
                     print_fn("  Rolled back — confirmation count did not match.\n")
                     self.audit.log_write(
                         user_text,
@@ -633,11 +683,12 @@ class WriteCoordinator:
                 ans = "n"
 
             if ans == "y" or ans == "yes":
-                conn.commit()
+                session.commit()
                 self.audit.log_write(
                     user_text, plan.operation, t_schema.name, sql, params, affected, "committed"
                 )
-                print_fn("  Done. (/undo to revert)\n")
+                undo_hint = " (/undo to revert)" if dialect == "sqlite" else ""
+                print_fn(f"  Done.{undo_hint}\n")
                 result_pks = (
                     [inserted_pk]
                     if inserted_pk is not None and plan.operation == "INSERT"
@@ -654,7 +705,7 @@ class WriteCoordinator:
                     "sql": sql,
                 }
             else:
-                conn.rollback()
+                session.rollback()
                 self.audit.log_write(
                     user_text, plan.operation, t_schema.name, sql, params, affected, "rolled_back"
                 )
@@ -666,14 +717,14 @@ class WriteCoordinator:
                     "rows_affected": 0,
                     "sql": sql,
                 }
-        except (sqlite3.Error, WriteValidationError, ValueError) as exc:
-            conn.rollback()
+        except Exception as exc:
+            session.rollback()
             friendly = exc if isinstance(exc, WriteValidationError) else translate_db_error(exc)
             print_fn(f"  [ERROR] {friendly}\n")
             self.audit.log_write(user_text, plan.operation, t_schema.name, sql, params, 0, "error")
             return {"handled": True, "applied": False, "status": "error", "message": str(friendly)}
         finally:
-            conn.close()
+            session.close()
 
     def _try_experimental_llm_write(
         self,
@@ -686,9 +737,8 @@ class WriteCoordinator:
         """Optional --experimental-llm-writes path: model proposes DML, gated by AST + preview."""
         if intent.kind not in ("insert", "update", "delete"):
             return None
-        from t2s.data.schema import get_sqlite_schema_ddl
 
-        ddl = get_sqlite_schema_ddl(str(self.db_path))
+        ddl, _ = self.adapter.render_sqlite_ddl()
         msgs = [
             {
                 "role": "system",
@@ -706,6 +756,7 @@ class WriteCoordinator:
                 schema,
                 self.policy,
                 allow_unfiltered=intent.is_unfiltered_all,
+                dialect=self.adapter.dialect,
             )
         except Exception as exc:
             print_fn(f"  [Experimental LLM write rejected: {exc}; falling back to guided write]")

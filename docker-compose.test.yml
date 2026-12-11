@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: t2s
+      POSTGRES_PASSWORD: t2s_test_password
+      POSTGRES_DB: chinook
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U t2s -d chinook"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: t2s_root_password
+      MYSQL_DATABASE: chinook
+      MYSQL_USER: t2s
+      MYSQL_PASSWORD: t2s_test_password
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ut2s", "-pt2s_test_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  integration-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    environment:
+      T2S_TEST_PG_URL: "postgresql://t2s:t2s_test_password@postgres:5432/chinook"
+      T2S_TEST_MYSQL_URL: "mysql://t2s:t2s_test_password@mysql:3306/chinook"
+    command: >
+      sh -c "pip install --no-cache-dir sqlalchemy psycopg[binary] pymysql &&
+             python scripts/seed_multidb.py --sqlite db/seeds/chinook.sqlite &&
+             pytest -m integration -q"

@@ -1,13 +1,16 @@
 """Text-to-SQL Assistant CLI entrypoint (`t2s`)."""
 
 import argparse
+import getpass
 import io
 import json
 import os
 import sys
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 from t2s.chat.followup import FollowUpResolver
 from t2s.chat.session import ConversationSession
@@ -20,10 +23,14 @@ from t2s.cli.config_store import (
 from t2s.cli.display import (
     format_friendly_block_reasons,
     render_schema_details,
+    render_schema_model,
     render_table,
 )
 from t2s.cli.doctor import run_doctor
-from t2s.cli.suggestions import suggest_questions_for_sqlite
+from t2s.cli.suggestions import suggest_questions_for_schema, suggest_questions_for_sqlite
+from t2s.db.adapters.base import DatabaseAdapter
+from t2s.db.adapters.sqlalchemy_adapter import MySQLAdapter, PostgresAdapter
+from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
 from t2s.db.resolve import (
     SUPPORTED_SQLITE_EXTENSIONS,
     DatabaseError,
@@ -48,6 +55,112 @@ from t2s.write.coordinator import WriteCoordinator
 
 MOCK_BANNER = "MOCK MODE: SQL is fake, not from the model"
 SUBCOMMANDS = {"ask", "connect", "connections", "use", "schema", "doctor"}
+
+
+@dataclass
+class TargetConnection:
+    """Unified connection handle wrapping SQLite, PostgreSQL, or MySQL adapters."""
+
+    adapter: DatabaseAdapter
+    db_id: str
+    tables: List[str]
+    resolved_db: Optional[ResolvedDb] = None
+    db_dir: Optional[str] = None
+    saved_allow_writes: bool = False
+
+
+def _is_remote_url(target: str) -> bool:
+    low = (target or "").strip().lower()
+    return low.startswith(("postgresql://", "postgres://", "postgresql+", "mysql://", "mysql+"))
+
+
+def _resolve_url_adapter(
+    url: str,
+    password_env: str = "",
+    db_id: Optional[str] = None,
+) -> DatabaseAdapter:
+    parsed = urlparse(url.strip())
+    pw: Optional[str] = None
+    if password_env:
+        pw = os.getenv(password_env)
+    if pw is None and parsed.password is None and parsed.username and sys.stdin.isatty():
+        pw = getpass.getpass(f"  Database password for {parsed.username}@{parsed.hostname}: ")
+    scheme = parsed.scheme.lower()
+    if scheme.startswith("mysql"):
+        return MySQLAdapter(url=url, password=pw, db_id=db_id)
+    return PostgresAdapter(url=url, password=pw, db_id=db_id)
+
+
+def _resolve_target_connection(
+    db_arg: Optional[str],
+    db_dir_arg: Optional[str] = None,
+    db_id_arg: Optional[str] = None,
+    interactive_onboarding: bool = False,
+) -> TargetConnection:
+    """Resolve either SQLite paths or saved/direct Postgres/MySQL URLs into an adapter."""
+    if not db_dir_arg:
+        active_name, conns = load_config()
+        if db_arg and _is_remote_url(db_arg):
+            adapter = _resolve_url_adapter(db_arg)
+            schema = adapter.introspect_schema()
+            return TargetConnection(
+                adapter=adapter,
+                db_id=adapter.db_id,
+                tables=[t.name for t in schema.tables],
+            )
+        if (
+            db_arg
+            and db_arg in conns
+            and conns[db_arg].dialect in ("postgres", "postgresql", "mysql")
+        ):
+            saved = conns[db_arg]
+            adapter = _resolve_url_adapter(
+                saved.target, password_env=saved.password_env, db_id=saved.name
+            )
+            schema = adapter.introspect_schema()
+            return TargetConnection(
+                adapter=adapter,
+                db_id=adapter.db_id,
+                tables=[t.name for t in schema.tables],
+                saved_allow_writes=saved.allow_writes,
+            )
+        if not db_arg and active_name and active_name in conns:
+            saved = conns[active_name]
+            if saved.dialect in ("postgres", "postgresql", "mysql"):
+                adapter = _resolve_url_adapter(
+                    saved.target, password_env=saved.password_env, db_id=saved.name
+                )
+                schema = adapter.introspect_schema()
+                return TargetConnection(
+                    adapter=adapter,
+                    db_id=adapter.db_id,
+                    tables=[t.name for t in schema.tables],
+                    saved_allow_writes=saved.allow_writes,
+                )
+
+    resolved_db, db_dir = _resolve_db_from_target(
+        db_arg,
+        db_dir_arg,
+        db_id_arg,
+        interactive_onboarding=interactive_onboarding,
+    )
+    _, conns = load_config()
+    saved_rw = False
+    if db_arg and db_arg in conns:
+        saved_rw = conns[db_arg].allow_writes
+    elif not db_arg:
+        active_name, _ = load_config()
+        if active_name and active_name in conns:
+            saved_rw = conns[active_name].allow_writes
+
+    return TargetConnection(
+        adapter=SQLiteAdapter(resolved_db.path, db_id=resolved_db.db_id),
+        db_id=resolved_db.db_id,
+        tables=resolved_db.tables,
+        resolved_db=resolved_db,
+        db_dir=db_dir,
+        saved_allow_writes=saved_rw,
+    )
 
 
 def _prompt_download_if_interactive(
@@ -217,14 +330,21 @@ def _resolve_db_from_target(
 
 
 def _build_service(
-    resolved_db: ResolvedDb, db_dir: Optional[str], backend: str, model_path: Optional[str]
+    resolved_db: Optional[ResolvedDb],
+    db_dir: Optional[str],
+    backend: str,
+    model_path: Optional[str],
 ) -> Text2SQLService:
+    fallback_dir = db_dir or (
+        str(resolved_db.path.parent) if resolved_db else "data/raw/spider/database"
+    )
     svc = Text2SQLService(
         backend_name=backend,
         model_path=model_path,
-        db_base_dir=db_dir or str(resolved_db.path.parent),
+        db_base_dir=fallback_dir,
     )
-    svc.db_registry.register_db_file(str(resolved_db.path), db_id=resolved_db.db_id)
+    if resolved_db is not None:
+        svc.db_registry.register_db_file(str(resolved_db.path), db_id=resolved_db.db_id)
     return svc
 
 
@@ -265,6 +385,11 @@ def _print_result(
     if result.get("retried"):
         status_line += "  [Self-corrected]"
     print_fn(status_line)
+
+    pruned = result.get("pruned_tables") or []
+    if pruned:
+        preview = ", ".join(pruned[:5]) + ("..." if len(pruned) > 5 else "")
+        print_fn(f"  [Schema pruned: skipped {len(pruned)} unrelated table(s): {preview}]")
 
     if show_sql:
         print_fn(f"\n  Generated SQL:\n  {'-' * 60}")
@@ -327,7 +452,7 @@ def _print_repl_help(print_fn: Callable[[str], None] = print) -> None:
 
 def run_interactive_repl(
     svc: Text2SQLService,
-    resolved_db: ResolvedDb,
+    resolved_db: Optional[ResolvedDb] = None,
     consensus: bool = False,
     n_samples: int = 5,
     followup_strategy: str = "prior_sql",
@@ -335,21 +460,36 @@ def run_interactive_repl(
     experimental_llm_writes: bool = False,
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
+    adapter: Optional[DatabaseAdapter] = None,
 ) -> None:
     """Run interactive REPL with schema greeting, example questions, and slash commands."""
-    db_id = resolved_db.db_id
-    tables_preview = ", ".join(resolved_db.tables[:8])
-    if len(resolved_db.tables) > 8:
-        tables_preview += f", ... (+{len(resolved_db.tables) - 8} more)"
+    if adapter is None:
+        if resolved_db is None:
+            raise ValueError("run_interactive_repl requires either resolved_db or adapter.")
+        adapter = SQLiteAdapter(resolved_db.path, db_id=resolved_db.db_id)
+
+    db_id = adapter.db_id
+    if resolved_db is not None and adapter.dialect == "sqlite":
+        table_names = list(resolved_db.tables)
+        suggestions = suggest_questions_for_sqlite(resolved_db.path, limit=3)
+        db_path_for_backup: Optional[Path] = resolved_db.path
+    else:
+        schema_model = adapter.introspect_schema()
+        table_names = [t.name for t in schema_model.tables]
+        suggestions = suggest_questions_for_schema(schema_model, limit=3)
+        db_path_for_backup = getattr(adapter, "db_path", None)
+
+    tables_preview = ", ".join(table_names[:8])
+    if len(table_names) > 8:
+        tables_preview += f", ... (+{len(table_names) - 8} more)"
 
     print_fn("\n  ============================================================")
-    print_fn(f"  Text-to-SQL Interactive Assistant  [Database: {db_id}]")
+    print_fn(f"  Text-to-SQL Interactive Assistant  [Database: {db_id} ({adapter.dialect})]")
     if svc.is_mock:
         print_fn(f"  [!] {MOCK_BANNER}")
     print_fn("  ============================================================")
-    print_fn(f"  Tables ({len(resolved_db.tables)}): {tables_preview}")
+    print_fn(f"  Tables ({len(table_names)}): {tables_preview}")
 
-    suggestions = suggest_questions_for_sqlite(resolved_db.path, limit=3)
     if suggestions:
         print_fn("\n  Try asking:")
         for idx, q in enumerate(suggestions, 1):
@@ -366,11 +506,12 @@ def run_interactive_repl(
         backend=svc.backend if followup_strategy == "llm_rewrite" else None,
     )
     write_coordinator = WriteCoordinator(
-        db_path=resolved_db.path,
+        db_path=db_path_for_backup,
         db_id=db_id,
         service=svc,
         allow_writes=allow_writes,
         experimental_llm_writes=experimental_llm_writes,
+        adapter=adapter,
     )
     last_written_context: Optional[Dict[str, Any]] = None
 
@@ -397,7 +538,10 @@ def run_interactive_repl(
             if cmd == "/help":
                 _print_repl_help(print_fn)
             elif cmd == "/schema":
-                render_schema_details(resolved_db.path, db_id, print_fn=print_fn)
+                if resolved_db is not None and adapter.dialect == "sqlite":
+                    render_schema_details(resolved_db.path, db_id, print_fn=print_fn)
+                else:
+                    render_schema_model(adapter.introspect_schema(), db_id, print_fn=print_fn)
             elif cmd == "/sql":
                 if arg == "off":
                     show_sql = False
@@ -426,23 +570,32 @@ def run_interactive_repl(
                 last_sql = ""
                 print_fn("  Conversation history cleared.")
             elif cmd == "/undo":
-                snaps = list_backups(resolved_db.path)
-                if not snaps:
-                    print_fn("  No backup snapshots available to restore for this database.")
+                if adapter.dialect != "sqlite" or db_path_for_backup is None:
+                    print_fn(
+                        f"  Backup snapshots for /undo are only available on SQLite; {adapter.dialect} writes rely on transaction rollback during [y/N] confirmation."
+                    )
                 else:
-                    latest = snaps[0]
-                    try:
-                        ans = input_fn(f"  Restore backup '{latest.name}'? [y/N] ").strip().lower()
-                    except (EOFError, KeyboardInterrupt):
-                        ans = "n"
-                    if ans in ("y", "yes"):
-                        restored = restore_latest_snapshot(resolved_db.path)
-                        if restored:
-                            print_fn(f"  [OK] Restored database from '{restored.name}'.")
-                        else:
-                            print_fn("  No snapshot restored.")
+                    snaps = list_backups(db_path_for_backup)
+                    if not snaps:
+                        print_fn("  No backup snapshots available to restore for this database.")
                     else:
-                        print_fn("  Undo cancelled.")
+                        latest = snaps[0]
+                        try:
+                            ans = (
+                                input_fn(f"  Restore backup '{latest.name}'? [y/N] ")
+                                .strip()
+                                .lower()
+                            )
+                        except (EOFError, KeyboardInterrupt):
+                            ans = "n"
+                        if ans in ("y", "yes"):
+                            restored = restore_latest_snapshot(db_path_for_backup)
+                            if restored:
+                                print_fn(f"  [OK] Restored database from '{restored.name}'.")
+                            else:
+                                print_fn("  No snapshot restored.")
+                        else:
+                            print_fn("  Undo cancelled.")
             else:
                 print_fn(f"  Unknown command '{cmd}'. Type /help for available commands.")
             continue
@@ -472,8 +625,8 @@ def run_interactive_repl(
         if res_ctx.is_followup and shown_q != raw_line:
             print_fn(f"  Interpreting as: {shown_q}")
 
-        result = svc.process_query(
-            db_id=db_id,
+        result = svc.process_query_with_adapter(
+            adapter=adapter,
             question=query_to_run,
             include_sample_rows=False,
             enable_consensus=consensus,
@@ -577,12 +730,17 @@ def _handle_schema(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="t2s schema", description="Show tables, columns, row counts, and foreign keys."
     )
-    parser.add_argument("--db", default=None, help="Database file path or saved connection name")
+    parser.add_argument(
+        "--db", default=None, help="Database file path, URL, or saved connection name"
+    )
     parser.add_argument("--db-dir", default=None, help="Database directory")
     parser.add_argument("--db-id", default=None, help="Database ID in --db-dir")
     args = parser.parse_args(argv)
-    resolved_db, _ = _resolve_db_from_target(args.db, args.db_dir, args.db_id)
-    render_schema_details(resolved_db.path, resolved_db.db_id)
+    target = _resolve_target_connection(args.db, args.db_dir, args.db_id)
+    if target.resolved_db is not None and target.adapter.dialect == "sqlite":
+        render_schema_details(target.resolved_db.path, target.db_id)
+    else:
+        render_schema_model(target.adapter.introspect_schema(), target.db_id)
     return 0
 
 
@@ -602,7 +760,9 @@ def _handle_ask(argv: List[str]) -> int:
         prog="t2s ask", description="Ask one natural language question against a database."
     )
     parser.add_argument("question", help="Natural language question in plain English")
-    parser.add_argument("--db", default=None, help="SQLite file path or saved connection name")
+    parser.add_argument(
+        "--db", default=None, help="SQLite file path, URL, or saved connection name"
+    )
     parser.add_argument("--db-dir", default=None, help="Directory containing SQLite files")
     parser.add_argument("--db-id", default=None, help="Database ID when using --db-dir")
     parser.add_argument(
@@ -622,25 +782,26 @@ def _handle_ask(argv: List[str]) -> int:
     )
     args = parser.parse_args(argv)
 
-    resolved_db, db_dir = _resolve_db_from_target(args.db, args.db_dir, args.db_id)
+    target = _resolve_target_connection(args.db, args.db_dir, args.db_id)
     backend_to_use, model_path = _resolve_backend_and_model(
         backend_arg=args.backend,
         use_mock=bool(args.mock),
         model_arg=args.model,
         json_out=bool(args.json),
     )
-    svc = _build_service(resolved_db, db_dir, backend_to_use, model_path)
+    svc = _build_service(target.resolved_db, target.db_dir, backend_to_use, model_path)
     wc = WriteCoordinator(
-        db_path=resolved_db.path,
-        db_id=resolved_db.db_id,
+        db_path=target.resolved_db.path if target.resolved_db else None,
+        db_id=target.db_id,
         service=svc,
-        allow_writes=bool(args.allow_writes),
+        allow_writes=bool(args.allow_writes) or target.saved_allow_writes,
+        adapter=target.adapter,
     )
     write_res = wc.handle_text_request(args.question)
     if write_res is not None:
         return 0 if write_res.get("applied") or write_res.get("status") != "disabled" else 1
-    result = svc.process_query(
-        db_id=resolved_db.db_id,
+    result = svc.process_query_with_adapter(
+        adapter=target.adapter,
         question=args.question,
         include_sample_rows=False,
         enable_consensus=bool(args.consensus),
@@ -755,7 +916,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         interactive_onboarding = (
             not args.question and not args.list_tables and not args.db and not args.db_dir
         )
-        resolved_db, db_dir = _resolve_db_from_target(
+        target = _resolve_target_connection(
             args.db,
             args.db_dir,
             args.db_id,
@@ -763,7 +924,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
 
         if args.list_tables:
-            render_schema_details(resolved_db.path, resolved_db.db_id)
+            if target.resolved_db is not None and target.adapter.dialect == "sqlite":
+                render_schema_details(target.resolved_db.path, target.db_id)
+            else:
+                render_schema_model(target.adapter.introspect_schema(), target.db_id)
             return 0
 
         backend_to_use, model_path = _resolve_backend_and_model(
@@ -772,29 +936,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             model_arg=args.model,
             json_out=bool(args.json),
         )
-        svc = _build_service(resolved_db, db_dir, backend_to_use, model_path)
-
-        allow_writes = bool(args.allow_writes)
-        if not allow_writes:
-            active_name, conns = load_config()
-            if args.db and args.db in conns:
-                allow_writes = conns[args.db].allow_writes
-            elif active_name and active_name in conns and not args.db:
-                allow_writes = conns[active_name].allow_writes
+        svc = _build_service(target.resolved_db, target.db_dir, backend_to_use, model_path)
+        allow_writes = bool(args.allow_writes) or target.saved_allow_writes
 
         if args.question:
             wc = WriteCoordinator(
-                db_path=resolved_db.path,
-                db_id=resolved_db.db_id,
+                db_path=target.resolved_db.path if target.resolved_db else None,
+                db_id=target.db_id,
                 service=svc,
                 allow_writes=allow_writes,
                 experimental_llm_writes=bool(args.experimental_llm_writes),
+                adapter=target.adapter,
             )
             write_res = wc.handle_text_request(args.question)
             if write_res is not None:
                 return 0 if write_res.get("status") != "disabled" else 1
-            result = svc.process_query(
-                db_id=resolved_db.db_id,
+            result = svc.process_query_with_adapter(
+                adapter=target.adapter,
                 question=args.question,
                 include_sample_rows=False,
                 enable_consensus=bool(args.consensus),
@@ -810,12 +968,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         run_interactive_repl(
             svc=svc,
-            resolved_db=resolved_db,
+            resolved_db=target.resolved_db,
             consensus=bool(args.consensus),
             n_samples=args.n_samples,
             followup_strategy=args.followup_strategy,
             allow_writes=allow_writes,
             experimental_llm_writes=bool(args.experimental_llm_writes),
+            adapter=target.adapter,
         )
         return 0
 

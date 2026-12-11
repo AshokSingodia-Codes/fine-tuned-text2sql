@@ -5,6 +5,10 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from t2s.data.prompts import build_prompt_messages
+from t2s.db.adapters.base import DatabaseAdapter
+from t2s.db.adapters.sql_transpile import transpile_sqlite_to_dialect, validate_sql_for_dialect
+from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
+from t2s.db.pruning import DEFAULT_SCHEMA_TOKEN_BUDGET, estimate_tokens
 from t2s.gen.backends import BackendLoadError, get_backend
 from t2s.gen.postprocess import extract_sql
 from t2s.safety.executor import SafeSQLExecutor
@@ -80,9 +84,20 @@ class Text2SQLService:
 
         timings: Dict[str, float] = {}
 
-        # 1. Fetch schema DDL
+        # 1. Fetch schema DDL (prune wide schemas > 1,200 tokens while preserving small schemas byte-identically)
         t0 = time.perf_counter()
+        db_path_obj = self.db_registry.get_db_path(db_id)
+        if not db_path_obj:
+            raise FileNotFoundError(f"Database '{db_id}' not found")
+        db_path = str(db_path_obj)
         schema_ddl = self.db_registry.get_schema_ddl(db_id, include_sample_rows=include_sample_rows)
+        pruned_tables: List[str] = []
+        if estimate_tokens(schema_ddl) > DEFAULT_SCHEMA_TOKEN_BUDGET:
+            sqlite_adapter = SQLiteAdapter(db_path_obj, db_id=db_id, policy=self.policy)
+            schema_ddl, pruned_tables = sqlite_adapter.render_sqlite_ddl(
+                question=question,
+                include_sample_rows=include_sample_rows,
+            )
         timings["schema_fetch_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
 
         # 2. Build prompt (keeps SYSTEM_PROMPT and build_prompt_messages unchanged)
@@ -95,11 +110,6 @@ class Text2SQLService:
 
         raw_sql = gen_output.get("text", "") if isinstance(gen_output, dict) else str(gen_output)
         clean_sql = extract_sql(raw_sql)
-
-        db_path_obj = self.db_registry.get_db_path(db_id)
-        if not db_path_obj:
-            raise FileNotFoundError(f"Database '{db_id}' not found")
-        db_path = str(db_path_obj)
 
         def generate_repair(msgs: List[Dict[str, str]]) -> str:
             res = self.backend.generate([msgs])[0]
@@ -137,6 +147,7 @@ class Text2SQLService:
                 "consensus_score": None,
                 "timings_ms": timings,
                 "model_version": "Qwen2.5-Coder-3B-QLoRA",
+                "pruned_tables": pruned_tables,
             }
 
         exec_res = corr_res.exec_res
@@ -161,6 +172,127 @@ class Text2SQLService:
             "consensus_score": None,
             "timings_ms": timings,
             "model_version": "Qwen2.5-Coder-3B-QLoRA",
+            "pruned_tables": pruned_tables,
+        }
+
+    def process_query_with_adapter(
+        self,
+        adapter: DatabaseAdapter,
+        question: str,
+        include_sample_rows: bool = False,
+        enable_consensus: bool = False,
+        n_samples: int = 5,
+    ) -> Dict[str, Any]:
+        """Execute a plain-English query against any DatabaseAdapter (SQLite/Postgres/MySQL)."""
+        if isinstance(adapter, SQLiteAdapter):
+            self.db_registry.register_db_file(str(adapter.db_path), db_id=adapter.db_id)
+            return self.process_query(
+                db_id=adapter.db_id,
+                question=question,
+                include_sample_rows=include_sample_rows,
+                enable_consensus=enable_consensus,
+                n_samples=n_samples,
+            )
+
+        request_id = str(uuid.uuid4())
+        start_time = time.perf_counter()
+        timings: Dict[str, float] = {}
+
+        t0 = time.perf_counter()
+        schema_model = adapter.introspect_schema()
+        schema_ddl, pruned_tables = adapter.render_sqlite_ddl(question=question)
+        timings["schema_fetch_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        prompt_msgs = build_prompt_messages(schema_ddl, question)
+
+        t1 = time.perf_counter()
+        gen_output = self.backend.generate([prompt_msgs])[0]
+        timings["inference_ms"] = round((time.perf_counter() - t1) * 1000.0, 2)
+
+        raw_sql = gen_output.get("text", "") if isinstance(gen_output, dict) else str(gen_output)
+        sqlite_sql = extract_sql(raw_sql)
+
+        try:
+            target_sql = transpile_sqlite_to_dialect(
+                sqlite_sql, target_dialect=adapter.dialect, schema=schema_model
+            )
+        except Exception as exc:
+            timings["total_ms"] = round((time.perf_counter() - start_time) * 1000.0, 2)
+            return {
+                "request_id": request_id,
+                "db_id": adapter.db_id,
+                "dialect": adapter.dialect,
+                "question": question,
+                "sql": sqlite_sql,
+                "sqlite_sql": sqlite_sql,
+                "allowed": False,
+                "reasons": [f"Dialect transpilation error: {exc}"],
+                "attempts": [
+                    {"attempt_index": 0, "sql": sqlite_sql, "status": "exec_error:syntax_error"}
+                ],
+                "columns": [],
+                "rows": [],
+                "row_count": 0,
+                "truncated": False,
+                "retried": False,
+                "consensus_score": None,
+                "timings_ms": timings,
+                "model_version": "Qwen2.5-Coder-3B-QLoRA",
+                "pruned_tables": pruned_tables,
+            }
+
+        verdict = validate_sql_for_dialect(target_sql, dialect=adapter.dialect, policy=self.policy)
+        if not verdict.allowed:
+            timings["total_ms"] = round((time.perf_counter() - start_time) * 1000.0, 2)
+            return {
+                "request_id": request_id,
+                "db_id": adapter.db_id,
+                "dialect": adapter.dialect,
+                "question": question,
+                "sql": target_sql,
+                "sqlite_sql": sqlite_sql,
+                "allowed": False,
+                "reasons": verdict.reasons,
+                "attempts": [
+                    {"attempt_index": 0, "sql": target_sql, "status": "blocked_by_policy"}
+                ],
+                "columns": [],
+                "rows": [],
+                "row_count": 0,
+                "truncated": False,
+                "retried": False,
+                "consensus_score": None,
+                "timings_ms": timings,
+                "model_version": "Qwen2.5-Coder-3B-QLoRA",
+                "pruned_tables": pruned_tables,
+            }
+
+        exec_res = adapter.execute_read(
+            verdict.rewritten_sql,
+            timeout_seconds=self.policy.timeout_seconds,
+            max_rows=self.policy.max_row_limit,
+        )
+        timings["total_ms"] = round((time.perf_counter() - start_time) * 1000.0, 2)
+        status = sanitize_attempt_status(True, exec_res.success, exec_res.error)
+        return {
+            "request_id": request_id,
+            "db_id": adapter.db_id,
+            "dialect": adapter.dialect,
+            "question": question,
+            "sql": verdict.rewritten_sql,
+            "sqlite_sql": sqlite_sql,
+            "allowed": True,
+            "reasons": [] if exec_res.success else [exec_res.error or "Execution error"],
+            "attempts": [{"attempt_index": 0, "sql": verdict.rewritten_sql, "status": status}],
+            "columns": exec_res.columns if exec_res.success else [],
+            "rows": [list(r) for r in exec_res.rows] if exec_res.success else [],
+            "row_count": exec_res.row_count if exec_res.success else 0,
+            "truncated": exec_res.truncated if exec_res.success else False,
+            "retried": False,
+            "consensus_score": None,
+            "timings_ms": timings,
+            "model_version": "Qwen2.5-Coder-3B-QLoRA",
+            "pruned_tables": pruned_tables,
         }
 
     def process_query_consensus(

@@ -107,6 +107,24 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
 - **Verification:**
   - `pytest tests/test_phase4_writes.py -v`: **6 passed** (unit + Chinook temp copy integration + FK rollback + `/undo` + acceptance transcript).
 
+---
+
+## Phase 5: Multi-Database Support and Schema Pruning
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Added unified `DatabaseAdapter` / `SchemaModel` / `WriteSession` abstraction (`src/t2s/db/adapters/base.py`), wrapping SQLite byte-identically (`sqlite_adapter.py`) and adding PostgreSQL + MySQL support via SQLAlchemy Core + `psycopg`/`pymysql` (`sqlalchemy_adapter.py`).
+  - Added SQLite -> target dialect transpilation with schema identifier casing preservation + dialect-aware AST validator (`sql_transpile.py`) blocking dangerous dialect functions (`pg_sleep`, `pg_read_file`, `load_file`, `benchmark`, etc.) and enforcing `SET TRANSACTION READ ONLY` + timeouts on Postgres/MySQL read sessions.
+  - Added keyword + 1-hop FK schema pruning (`src/t2s/db/pruning.py`) triggering above ~1,200 estimated DDL tokens while leaving small schemas untouched.
+  - Generalized `Text2SQLService.process_query_with_adapter`, `WriteCoordinator`, `t2s doctor`, `t2s schema`, `t2s ask`, and REPL to support `postgresql://` / `mysql://` URLs with env/prompted passwords (never persisted in plaintext).
+  - Added `scripts/seed_multidb.py`, `docker-compose.test.yml`, `tests/data/multidb_chinook_40.json`, `scripts/eval_multidb.py`, `tests/test_phase5_multidb.py`, and `tests/test_multidb_integration.py`.
+- **Measured Multi-DB Results (`scripts/eval_multidb.py --backend llama_cpp --seed 42`, `n=40` Chinook):**
+  - SQLite EX: **77.5% (31/40)** (`109.08s`, `results/multidb_latest.json`).
+  - PostgreSQL / MySQL transpile + dialect AST validation: **100.0% (40/40)** (`live_execution_tested: false` locally — Docker/PG/MySQL daemons not installed on Windows host; container tests in `docker-compose.test.yml`).
+- **Verification:**
+  - `pytest tests/test_phase5_multidb.py tests/test_multidb_integration.py -q`: **8 passed, 2 skipped** (SQLite + local SQLAlchemy adapter & write tests passed; live PG/MySQL server tests skipped because `T2S_TEST_PG_URL`/`T2S_TEST_MYSQL_URL` are unset on host).
+
+
 
 
 
