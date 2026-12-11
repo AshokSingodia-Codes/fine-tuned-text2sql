@@ -58,3 +58,20 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
   - `t2s --db db/seeds/chinook.sqlite -q "How many artists are there?"`: returned `SELECT COUNT(*) FROM ARTIST` -> `275`.
   - `t2s --db "$TEMP/my phase1 data.sqlite3" --mock -q "Count rows"`: passed with visible `MOCK MODE` banner.
 
+---
+
+## Phase 2: Non-Technical CLI Experience
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Implemented `~/.t2s/config.toml` saved-connection store (`t2s/cli/config_store.py`) with `0o600` file permissions and automatic plaintext password stripping (only `password_env` or interactive prompts allowed).
+  - Implemented template-based starter question suggestions from live schema (`t2s/cli/suggestions.py`, zero LLM calls).
+  - Implemented aligned ASCII result paging beyond 25 rows, 100-row cap messaging (`Showing first 100 rows; add a filter or ask for a count`), full schema viewer (`tables`, `columns`, `row counts`, `foreign keys`), and plain-English guardrail block reasons (`t2s/cli/display.py`).
+  - Implemented `t2s doctor` diagnostics with fix-it hints (`t2s/cli/doctor.py`).
+  - Added subcommands (`ask`, `connect`, `connections`, `use`, `schema`, `doctor`), interactive first-run picker/paste onboarding, and in-REPL slash commands (`/help`, `/schema`, `/sql [on|off]`, `/history`, `/clear`, `/undo`, `/exit`) in `t2s/cli/main.py`.
+- **Verification:**
+  - `pytest tests/test_phase2_cli.py -v`: **7 passed** (includes scripted terminal session `connect -> schema -> ask -> paging -> exit` and password-stripping checks).
+  - `t2s doctor`: all 6 checks `[OK]` on local dev machine (`Python 3.12.3`, `sqlglot`, `huggingface_hub`, `llama_cpp 0.3.19`, `1.80 GB` GGUF, `chinook.sqlite`).
+  - `t2s schema --db db/seeds/chinook.sqlite`: verified full 11-table output with columns, row counts, and FKs.
+
+
