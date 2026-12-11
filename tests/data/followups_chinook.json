@@ -1,0 +1,535 @@
+[
+  {
+    "id": "fu_01",
+    "context_turns": [
+      {
+        "question": "Show customers from Germany",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Germany';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many customers from Germany are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Germany';"
+  },
+  {
+    "id": "fu_02",
+    "context_turns": [
+      {
+        "question": "Show customers from Germany",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Germany';"
+      },
+      {
+        "question": "how many are there?",
+        "standalone_question": "How many customers from Germany are there?",
+        "sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Germany';"
+      }
+    ],
+    "followup_question": "only those with an invoice over 5",
+    "gold_standalone": "How many customers from Germany with an invoice over 5 are there?",
+    "gold_sql": "SELECT COUNT(DISTINCT T1.CustomerId) FROM Customer AS T1 JOIN Invoice AS T2 ON T1.CustomerId = T2.CustomerId WHERE T1.Country = 'Germany' AND T2.Total > 5;"
+  },
+  {
+    "id": "fu_03",
+    "context_turns": [
+      {
+        "question": "Show customers from Germany",
+        "sql": "SELECT CustomerId, FirstName, LastName FROM Customer WHERE Country = 'Germany';"
+      }
+    ],
+    "followup_question": "what about Brazil?",
+    "gold_standalone": "Show customers from Brazil?",
+    "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Brazil';"
+  },
+  {
+    "id": "fu_04",
+    "context_turns": [
+      {
+        "question": "Show customers from Brazil",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Brazil';"
+      }
+    ],
+    "followup_question": "what are their emails?",
+    "gold_standalone": "What are the emails of customers from Brazil?",
+    "gold_sql": "SELECT Email FROM Customer WHERE Country = 'Brazil';"
+  },
+  {
+    "id": "fu_05",
+    "context_turns": [
+      {
+        "question": "Show customers from USA",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'USA';"
+      }
+    ],
+    "followup_question": "now sort by last name",
+    "gold_standalone": "Show customers from USA, sorted by last name",
+    "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'USA' ORDER BY LastName;"
+  },
+  {
+    "id": "fu_06",
+    "context_turns": [
+      {
+        "question": "List tracks in Rock genre ordered by unit price descending",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Rock' ORDER BY T1.UnitPrice DESC;"
+      }
+    ],
+    "followup_question": "top 5 instead",
+    "gold_standalone": "Show the top 5 tracks in Rock genre ordered by unit price descending",
+    "gold_sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Rock' ORDER BY T1.UnitPrice DESC LIMIT 5;"
+  },
+  {
+    "id": "fu_07",
+    "context_turns": [
+      {
+        "question": "How many invoices were there in 2009?",
+        "sql": "SELECT COUNT(*) FROM Invoice WHERE InvoiceDate LIKE '2009%';"
+      }
+    ],
+    "followup_question": "and for 2010",
+    "gold_standalone": "How many invoices were there for 2010?",
+    "gold_sql": "SELECT COUNT(*) FROM Invoice WHERE InvoiceDate LIKE '2010%';"
+  },
+  {
+    "id": "fu_08",
+    "context_turns": [
+      {
+        "question": "List albums by AC/DC",
+        "sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'AC/DC';"
+      }
+    ],
+    "followup_question": "what about Iron Maiden?",
+    "gold_standalone": "List albums by Iron Maiden?",
+    "gold_sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Iron Maiden';"
+  },
+  {
+    "id": "fu_09",
+    "context_turns": [
+      {
+        "question": "List albums by Iron Maiden",
+        "sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Iron Maiden';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many albums by Iron Maiden are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Iron Maiden';"
+  },
+  {
+    "id": "fu_10",
+    "context_turns": [
+      {
+        "question": "Show employees in Calgary",
+        "sql": "SELECT FirstName, LastName FROM Employee WHERE City = 'Calgary';"
+      }
+    ],
+    "followup_question": "how many of them?",
+    "gold_standalone": "How many employees in Calgary are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Employee WHERE City = 'Calgary';"
+  },
+  {
+    "id": "fu_11",
+    "context_turns": [
+      {
+        "question": "Show employees in Calgary",
+        "sql": "SELECT FirstName, LastName FROM Employee WHERE City = 'Calgary';"
+      }
+    ],
+    "followup_question": "what are their titles?",
+    "gold_standalone": "What are the titles of employees in Calgary?",
+    "gold_sql": "SELECT Title FROM Employee WHERE City = 'Calgary';"
+  },
+  {
+    "id": "fu_12",
+    "context_turns": [
+      {
+        "question": "List all tracks in Jazz genre",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Jazz';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many tracks in Jazz genre are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Jazz';"
+  },
+  {
+    "id": "fu_13",
+    "context_turns": [
+      {
+        "question": "List all tracks in Jazz genre",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Jazz';"
+      }
+    ],
+    "followup_question": "what about Blues?",
+    "gold_standalone": "List all tracks in Blues?",
+    "gold_sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Blues';"
+  },
+  {
+    "id": "fu_14",
+    "context_turns": [
+      {
+        "question": "Show all playlists",
+        "sql": "SELECT Name FROM Playlist;"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many playlists are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Playlist;"
+  },
+  {
+    "id": "fu_15",
+    "context_turns": [
+      {
+        "question": "List all genres",
+        "sql": "SELECT Name FROM Genre;"
+      }
+    ],
+    "followup_question": "now sort by name",
+    "gold_standalone": "List all genres, sorted by name",
+    "gold_sql": "SELECT Name FROM Genre ORDER BY Name;"
+  },
+  {
+    "id": "fu_16",
+    "context_turns": [
+      {
+        "question": "Show customers from Canada",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Canada';"
+      }
+    ],
+    "followup_question": "only from Toronto",
+    "gold_standalone": "Show customers from Canada from Toronto",
+    "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Canada' AND City = 'Toronto';"
+  },
+  {
+    "id": "fu_17",
+    "context_turns": [
+      {
+        "question": "Show customers from Canada",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Canada';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many customers from Canada are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Canada';"
+  },
+  {
+    "id": "fu_18",
+    "context_turns": [
+      {
+        "question": "Show all artists ordered by name",
+        "sql": "SELECT Name FROM Artist ORDER BY Name;"
+      }
+    ],
+    "followup_question": "top 10 instead",
+    "gold_standalone": "Show the top 10 artists ordered by name",
+    "gold_sql": "SELECT Name FROM Artist ORDER BY Name LIMIT 10;"
+  },
+  {
+    "id": "fu_19",
+    "context_turns": [
+      {
+        "question": "Find invoices for Canada",
+        "sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'Canada';"
+      }
+    ],
+    "followup_question": "what about France?",
+    "gold_standalone": "Find invoices for France?",
+    "gold_sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'France';"
+  },
+  {
+    "id": "fu_20",
+    "context_turns": [
+      {
+        "question": "Find invoices for France",
+        "sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'France';"
+      }
+    ],
+    "followup_question": "only those with total over 10",
+    "gold_standalone": "Show invoices for France with total over 10",
+    "gold_sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'France' AND Total > 10;"
+  },
+  {
+    "id": "fu_21",
+    "context_turns": [
+      {
+        "question": "Show tracks composed by Johann Sebastian Bach",
+        "sql": "SELECT Name FROM Track WHERE Composer = 'Johann Sebastian Bach';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many tracks composed by Johann Sebastian Bach are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Track WHERE Composer = 'Johann Sebastian Bach';"
+  },
+  {
+    "id": "fu_22",
+    "context_turns": [
+      {
+        "question": "Show tracks composed by Johann Sebastian Bach",
+        "sql": "SELECT Name FROM Track WHERE Composer = 'Johann Sebastian Bach';"
+      }
+    ],
+    "followup_question": "what about Ludwig van Beethoven?",
+    "gold_standalone": "Show tracks composed by Ludwig van Beethoven?",
+    "gold_sql": "SELECT Name FROM Track WHERE Composer = 'Ludwig van Beethoven';"
+  },
+  {
+    "id": "fu_23",
+    "context_turns": [
+      {
+        "question": "Show tracks in Grunge playlist",
+        "sql": "SELECT T3.Name FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId = T2.PlaylistId JOIN Track AS T3 ON T2.TrackId = T3.TrackId WHERE T1.Name = 'Grunge';"
+      }
+    ],
+    "followup_question": "how many of them?",
+    "gold_standalone": "How many tracks in Grunge playlist are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId = T2.PlaylistId JOIN Track AS T3 ON T2.TrackId = T3.TrackId WHERE T1.Name = 'Grunge';"
+  },
+  {
+    "id": "fu_24",
+    "context_turns": [
+      {
+        "question": "Show all media types",
+        "sql": "SELECT Name FROM MediaType;"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many media types are there?",
+    "gold_sql": "SELECT COUNT(*) FROM MediaType;"
+  },
+  {
+    "id": "fu_25",
+    "context_turns": [
+      {
+        "question": "List customers from United Kingdom",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'United Kingdom';"
+      }
+    ],
+    "followup_question": "what are their cities?",
+    "gold_standalone": "What are the cities of customers from United Kingdom?",
+    "gold_sql": "SELECT City FROM Customer WHERE Country = 'United Kingdom';"
+  },
+  {
+    "id": "fu_26",
+    "context_turns": [
+      {
+        "question": "List customers from United Kingdom",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'United Kingdom';"
+      }
+    ],
+    "followup_question": "only in London",
+    "gold_standalone": "Show customers from United Kingdom in London",
+    "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'United Kingdom' AND City = 'London';"
+  },
+  {
+    "id": "fu_27",
+    "context_turns": [
+      {
+        "question": "Show tracks longer than 500000 milliseconds",
+        "sql": "SELECT Name, Milliseconds FROM Track WHERE Milliseconds > 500000;"
+      }
+    ],
+    "followup_question": "now sort by milliseconds descending",
+    "gold_standalone": "Show tracks longer than 500000 milliseconds, sorted by milliseconds descending",
+    "gold_sql": "SELECT Name, Milliseconds FROM Track WHERE Milliseconds > 500000 ORDER BY Milliseconds DESC;"
+  },
+  {
+    "id": "fu_28",
+    "context_turns": [
+      {
+        "question": "Show tracks longer than 500000 milliseconds ordered by milliseconds descending",
+        "sql": "SELECT Name, Milliseconds FROM Track WHERE Milliseconds > 500000 ORDER BY Milliseconds DESC;"
+      }
+    ],
+    "followup_question": "top 3 instead",
+    "gold_standalone": "Show the top 3 tracks longer than 500000 milliseconds ordered by milliseconds descending",
+    "gold_sql": "SELECT Name, Milliseconds FROM Track WHERE Milliseconds > 500000 ORDER BY Milliseconds DESC LIMIT 3;"
+  },
+  {
+    "id": "fu_29",
+    "context_turns": [
+      {
+        "question": "List employees who are Sales Support Agent",
+        "sql": "SELECT FirstName, LastName FROM Employee WHERE Title = 'Sales Support Agent';"
+      }
+    ],
+    "followup_question": "what are their emails?",
+    "gold_standalone": "What are the emails of employees who are Sales Support Agent?",
+    "gold_sql": "SELECT Email FROM Employee WHERE Title = 'Sales Support Agent';"
+  },
+  {
+    "id": "fu_30",
+    "context_turns": [
+      {
+        "question": "List employees who are Sales Support Agent",
+        "sql": "SELECT FirstName, LastName FROM Employee WHERE Title = 'Sales Support Agent';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many employees who are Sales Support Agent are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Employee WHERE Title = 'Sales Support Agent';"
+  },
+  {
+    "id": "fu_31",
+    "context_turns": [
+      {
+        "question": "Show invoices from Germany",
+        "sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'Germany';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many invoices from Germany are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Invoice WHERE BillingCountry = 'Germany';"
+  },
+  {
+    "id": "fu_32",
+    "context_turns": [
+      {
+        "question": "Show invoices from Germany",
+        "sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'Germany';"
+      }
+    ],
+    "followup_question": "now sort by total descending",
+    "gold_standalone": "Show invoices from Germany, sorted by total descending",
+    "gold_sql": "SELECT InvoiceId, Total FROM Invoice WHERE BillingCountry = 'Germany' ORDER BY Total DESC;"
+  },
+  {
+    "id": "fu_33",
+    "context_turns": [
+      {
+        "question": "Show tracks in Classical genre",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Classical';"
+      }
+    ],
+    "followup_question": "how many of them?",
+    "gold_standalone": "How many tracks in Classical genre are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Classical';"
+  },
+  {
+    "id": "fu_34",
+    "context_turns": [
+      {
+        "question": "Show tracks in Classical genre",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Classical';"
+      }
+    ],
+    "followup_question": "what about Pop?",
+    "gold_standalone": "Show tracks in Pop?",
+    "gold_sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Pop';"
+  },
+  {
+    "id": "fu_35",
+    "context_turns": [
+      {
+        "question": "List albums by Metallica",
+        "sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Metallica';"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many albums by Metallica are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Metallica';"
+  },
+  {
+    "id": "fu_36",
+    "context_turns": [
+      {
+        "question": "List albums by Metallica",
+        "sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Metallica';"
+      }
+    ],
+    "followup_question": "now sort by title",
+    "gold_standalone": "List albums by Metallica, sorted by title",
+    "gold_sql": "SELECT T1.Title FROM Album AS T1 JOIN Artist AS T2 ON T1.ArtistId = T2.ArtistId WHERE T2.Name = 'Metallica' ORDER BY T1.Title;"
+  },
+  {
+    "id": "fu_37",
+    "context_turns": [
+      {
+        "question": "Show customers from India",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'India';"
+      }
+    ],
+    "followup_question": "what are their emails?",
+    "gold_standalone": "What are the emails of customers from India?",
+    "gold_sql": "SELECT Email FROM Customer WHERE Country = 'India';"
+  },
+  {
+    "id": "fu_38",
+    "context_turns": [
+      {
+        "question": "Show customers from India",
+        "sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'India';"
+      }
+    ],
+    "followup_question": "what about Japan?",
+    "gold_standalone": "Show customers from Japan?",
+    "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Japan';"
+  },
+  {
+    "id": "fu_39",
+    "context_turns": [
+      {
+        "question": "Show all invoices with total over 15",
+        "sql": "SELECT InvoiceId, BillingCountry, Total FROM Invoice WHERE Total > 15;"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many invoices with total over 15 are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Invoice WHERE Total > 15;"
+  },
+  {
+    "id": "fu_40",
+    "context_turns": [
+      {
+        "question": "Show all invoices with total over 15",
+        "sql": "SELECT InvoiceId, BillingCountry, Total FROM Invoice WHERE Total > 15;"
+      }
+    ],
+    "followup_question": "now sort by billing country",
+    "gold_standalone": "Show all invoices with total over 15, sorted by billing country",
+    "gold_sql": "SELECT InvoiceId, BillingCountry, Total FROM Invoice WHERE Total > 15 ORDER BY BillingCountry;"
+  },
+  {
+    "id": "fu_41",
+    "context_turns": [
+      {
+        "question": "List tracks in Metal genre",
+        "sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Metal';"
+      }
+    ],
+    "followup_question": "only with unit price over 0.99",
+    "gold_standalone": "Show tracks in Metal genre with unit price over 0.99",
+    "gold_sql": "SELECT T1.Name FROM Track AS T1 JOIN Genre AS T2 ON T1.GenreId = T2.GenreId WHERE T2.Name = 'Metal' AND T1.UnitPrice > 0.99;"
+  },
+  {
+    "id": "fu_42",
+    "context_turns": [
+      {
+        "question": "Show tracks in Heavy Metal playlist",
+        "sql": "SELECT T3.Name FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId = T2.PlaylistId JOIN Track AS T3 ON T2.TrackId = T3.TrackId WHERE T1.Name = 'Heavy Metal';"
+      }
+    ],
+    "followup_question": "what about Classical?",
+    "gold_standalone": "Show tracks in Classical playlist?",
+    "gold_sql": "SELECT T3.Name FROM Playlist AS T1 JOIN PlaylistTrack AS T2 ON T1.PlaylistId = T2.PlaylistId JOIN Track AS T3 ON T2.TrackId = T3.TrackId WHERE T1.Name = 'Classical';"
+  },
+  {
+    "id": "fu_43",
+    "context_turns": [
+      {
+        "question": "List customers with company not null",
+        "sql": "SELECT FirstName, LastName, Company FROM Customer WHERE Company IS NOT NULL;"
+      }
+    ],
+    "followup_question": "how many are there?",
+    "gold_standalone": "How many customers with company not null are there?",
+    "gold_sql": "SELECT COUNT(*) FROM Customer WHERE Company IS NOT NULL;"
+  },
+  {
+    "id": "fu_44",
+    "context_turns": [
+      {
+        "question": "Show all albums ordered by album id",
+        "sql": "SELECT Title FROM Album ORDER BY AlbumId;"
+      }
+    ],
+    "followup_question": "top 5 instead",
+    "gold_standalone": "Show the top 5 albums ordered by album id",
+    "gold_sql": "SELECT Title FROM Album ORDER BY AlbumId LIMIT 5;"
+  }
+]

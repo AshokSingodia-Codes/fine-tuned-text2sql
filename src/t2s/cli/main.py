@@ -9,6 +9,8 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from t2s.chat.followup import FollowUpResolver
+from t2s.chat.session import ConversationSession
 from t2s.cli.config_store import (
     add_or_update_connection,
     get_config_path,
@@ -326,6 +328,7 @@ def run_interactive_repl(
     resolved_db: ResolvedDb,
     consensus: bool = False,
     n_samples: int = 5,
+    followup_strategy: str = "prior_sql",
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
 ) -> None:
@@ -353,6 +356,11 @@ def run_interactive_repl(
     show_sql = True
     history: List[Dict[str, str]] = []
     last_sql = ""
+    session = ConversationSession(db_id=db_id, max_turns=5)
+    resolver = FollowUpResolver(
+        strategy=followup_strategy,
+        backend=svc.backend if followup_strategy == "llm_rewrite" else None,
+    )
 
     while True:
         try:
@@ -402,6 +410,7 @@ def run_interactive_repl(
                     print_fn("")
             elif cmd == "/clear":
                 history.clear()
+                session.reset()
                 last_sql = ""
                 print_fn("  Conversation history cleared.")
             elif cmd == "/undo":
@@ -410,15 +419,34 @@ def run_interactive_repl(
                 print_fn(f"  Unknown command '{cmd}'. Type /help for available commands.")
             continue
 
+        res_ctx = resolver.resolve(raw_line, session)
+        if res_ctx.clarifying_question:
+            print_fn(f"  Clarification needed: {res_ctx.clarifying_question}")
+            continue
+
+        query_to_run = res_ctx.standalone_question
+        shown_q = res_ctx.display_question or query_to_run
+        if res_ctx.is_followup and shown_q != raw_line:
+            print_fn(f"  Interpreting as: {shown_q}")
+
         result = svc.process_query(
             db_id=db_id,
-            question=raw_line,
+            question=query_to_run,
             include_sample_rows=False,
             enable_consensus=consensus,
             n_samples=n_samples,
         )
         last_sql = result.get("sql", "")
         history.append({"question": raw_line, "sql": last_sql})
+        if result.get("allowed"):
+            session.record_turn(
+                question=raw_line,
+                standalone_question=shown_q,
+                sql=last_sql,
+                columns=result.get("columns", []),
+                rows=result.get("rows", []),
+                row_count=result.get("row_count", 0),
+            )
         _print_result(
             result,
             is_mock=svc.is_mock,
@@ -616,6 +644,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     parser.add_argument("--list-tables", action="store_true", help="List tables and row counts")
     parser.add_argument(
+        "--followup-strategy",
+        default="prior_sql",
+        choices=["prior_sql", "rule_based", "llm_rewrite"],
+        help="Follow-up rewrite strategy for interactive sessions (default: prior_sql)",
+    )
+    parser.add_argument(
         "--debug", action="store_true", help="Print full tracebacks on unexpected errors"
     )
     return parser
@@ -694,6 +728,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             resolved_db=resolved_db,
             consensus=bool(args.consensus),
             n_samples=args.n_samples,
+            followup_strategy=args.followup_strategy,
         )
         return 0
 

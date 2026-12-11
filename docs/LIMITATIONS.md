@@ -75,7 +75,11 @@ As documented in [`results/false_blocks.json`](../results/false_blocks.json), ev
 ### 2.4 Generalization Limitations & Model Scope Caveats
 - **Spider Benchmark Generalization**: The model was fine-tuned exclusively on cross-domain academic schemas from the Spider training set. While it demonstrates generalization across unseen test schemas (`dev.json`), accuracy in complex enterprise production environments (deeply nested hierarchies, non-standard naming conventions, wide tables with hundreds of columns) may degrade without in-domain schema fine-tuning or schema pruning RAG.
 - **3B Parameter Model Capacity**: At 3 billion parameters, the base architecture exhibits distinct failure modes in nested subqueries with 3+ nesting levels, correlated subqueries requiring complex set operations (`EXCEPT ALL`), and intricate temporal/date math arithmetic.
-- **Stateless Single-Turn Serving**: The architecture serves single-turn requests independently. It does not maintain multi-turn conversational session context or disambiguate conversational pronouns ("show me their records").
+- **Multi-Turn Follow-Up Resolution (`results/followups_*.json`, n=44 Chinook pairs, real `llama_cpp` Q4_K_M model)**:
+  - **Default (`prior_sql`, rule-based rewrite + prior SQL context hint)**: **90.91% EX (40/44)**, 100.00% valid SQL (`results/followups_prior_sql.json`).
+  - **Pure rule-based English rewrite (`rule_based`)**: **61.36% EX (27/44)**, 97.73% valid SQL (`results/followups_rule_based.json`). Without seeing prior projected columns (`SELECT FirstName, LastName`), the model frequently defaults to `SELECT *`.
+  - **LLM English rewrite (`llm_rewrite`)**: **22.73% EX (10/44)**, 29.55% valid SQL (`results/followups_llm_rewrite.json`). Because the QLoRA model was specialized to emit SQLite SQL, asking it to rewrite English follow-ups often causes it to output raw SQL with hallucinated table names rather than English questions. Kept disabled behind `--followup-strategy llm_rewrite`.
+  - **API Serving**: The HTTP API (`/v1/query`) remains stateless single-turn; multi-turn memory is handled in the CLI session (`ConversationSession`).
 
 ### 2.5 Real Model Failure Analysis (5 Empirical Spider Dev Failures)
 

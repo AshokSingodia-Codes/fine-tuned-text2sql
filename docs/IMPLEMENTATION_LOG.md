@@ -74,4 +74,22 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
   - `t2s doctor`: all 6 checks `[OK]` on local dev machine (`Python 3.12.3`, `sqlglot`, `huggingface_hub`, `llama_cpp 0.3.19`, `1.80 GB` GGUF, `chinook.sqlite`).
   - `t2s schema --db db/seeds/chinook.sqlite`: verified full 11-table output with columns, row counts, and FKs.
 
+---
+
+## Phase 3: Conversation Context and Follow-Ups
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Added bounded `ConversationSession` (`max_turns=5`, stores max 3 sample rows, resets on `/clear` or DB switch) in `t2s/chat/session.py`.
+  - Added `FollowUpResolver` strategy interface (`t2s/chat/followup.py`) supporting `rule_based`, `llm_rewrite`, and `prior_sql`, plus low-confidence clarifying prompts and transparent `Interpreting as: ...` output in the REPL.
+  - Built 44-pair Chinook multi-turn dataset (`tests/data/followups_chinook.json`, 44/44 gold SQL verified executable) and `scripts/eval_followups.py`.
+- **Measured Real-Model Results (`llama_cpp` Q4_K_M, `n=44`, `--seed 42`):**
+  - `prior_sql`: **90.91% EX (40/44)**, 100.00% valid SQL, `177.02s` (`results/followups_prior_sql.json`) — **selected as default**.
+  - `rule_based`: **61.36% EX (27/44)**, 97.73% valid SQL, `174.15s` (`results/followups_rule_based.json`).
+  - `llm_rewrite`: **22.73% EX (10/44)**, 29.55% valid SQL, `308.97s` (`results/followups_llm_rewrite.json`) — SQL-tuned model degrades on English rewriting; documented in `docs/LIMITATIONS.md`.
+- **Verification:**
+  - `pytest tests/test_phase3_chat.py -v`: **7 passed** (includes scripted chain `Show customers from Germany` -> `how many are there?` -> `only those with an invoice over 5` -> `/clear` -> clarifying prompt).
+  - Single-turn prompt builder (`src/t2s/prompts.py`) and one-shot execution path untouched (`git diff src/t2s/prompts.py` empty).
+
+
 
