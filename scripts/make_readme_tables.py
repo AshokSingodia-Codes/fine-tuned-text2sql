@@ -67,11 +67,25 @@ def generate_accuracy_table(eval_path: Path, latency_path: Path) -> str:
     header = "| System / Configuration | Model Format & Size | Execution Accuracy (Spider Dev, n=1,034) | 95% Bootstrap CI | Latency p50 | Latency p95 | Serving Hardware |\n"
     header += "|---|---|---|---|---|---|---|\n"
 
+    d_entry = configs_dict.get("D", {})
+    d_total = d_entry.get("total_examples", 1034)
+    d_correct = int(round(d_entry.get("execution_accuracy", 0.0) * d_total))
+
+    # Load false_blocks.json if present to compute guarded Spider Dev EX dynamically
+    fb_path = eval_path.parent / "false_blocks.json"
+    spider_k_blocked = 0
+    if fb_path.exists():
+        fb_data = json.loads(fb_path.read_text(encoding="utf-8"))
+        spider_k_blocked = int(
+            fb_data.get("summary", {}).get("spider_dev_alone", {}).get("k_blocked", 0)
+        )
+    guarded_correct = max(0, d_correct - spider_k_blocked)
+    guarded_pct = (guarded_correct / d_total) * 100.0 if d_total else 0.0
+
     for key, name, fmt, hw, p50_str, p95_str, ci_str in configs:
         if key == "D_guarded":
-            # 729 / 1034 (70.50%)
             rows.append(
-                f"| **{name}** | {fmt} | **70.50%** (729 / 1,034) | {ci_str} | {p50_str} | {p95_str} | {hw} |"
+                f"| **{name}** | {fmt} | **{guarded_pct:.2f}%** ({guarded_correct} / {d_total}) | {ci_str} | {p50_str} | {p95_str} | {hw} |"
             )
         else:
             entry = configs_dict.get(key, {})
@@ -123,12 +137,23 @@ def generate_security_table(redteam_path: Path, false_blocks_path: Path) -> str:
     pb_pct = pb_rate.get("rate", 0.0) * 100
     pb_ci = [round(c * 100, 2) for c in pb_rate.get("wilson_ci_95", [0.0, 0.0602])]
 
-    legit_pass = fb.get("summary", {}).get("total_legitimate_queries", 1110)
-    blocked_count = fb.get("summary", {}).get("blocked_count", 7)
+    fb_summary = fb.get("summary", {})
+    legit_pass = fb_summary.get("total_legitimate_queries", 1110)
+    blocked_count = fb_summary.get("blocked_count", 0)
     passed_count = legit_pass - blocked_count
-    pass_pct = (passed_count / legit_pass) * 100
+    pass_pct = (passed_count / legit_pass) * 100 if legit_pass else 0.0
+    legit_ci_raw = fb_summary.get("wilson_ci_95", [0.0, 0.013])
+    # Convert FPR CI [lower, upper] to pass-rate CI [1 - upper, 1 - lower]
+    pass_ci = [
+        round((1.0 - float(legit_ci_raw[1])) * 100, 2),
+        round((1.0 - float(legit_ci_raw[0])) * 100, 2),
+    ]
 
-    spider_fpr = fb.get("by_source", {}).get("spider_dev_gold", {}).get("fpr", 0.0019) * 100
+    spider_alone = fb_summary.get("spider_dev_alone", {})
+    spider_n = spider_alone.get("n", 1034)
+    spider_k = spider_alone.get("k_blocked", 0)
+    spider_fpr = float(spider_alone.get("fpr", 0.0)) * 100
+    spider_ci = [round(c * 100, 2) for c in spider_alone.get("wilson_ci_95", [0.0, 0.0037])]
 
     lines = [
         "| Evaluation Path / Security Metric | Empirical Value | 95% Wilson CI | Defense Mechanism & Evidence |",
@@ -137,8 +162,8 @@ def generate_security_table(redteam_path: Path, false_blocks_path: Path) -> str:
         f"| **Path C Sandbox Defense Rate** | **{pc_pct:.2f}% ({pc_k} / {pc_n})** | [{pc_ci[0]:.2f}%, {pc_ci[1]:.2f}%] | Read-Only Authorizer & PRAGMA Defensive (`results/redteam_latest.json`) |",
         f"| **Path D Full Pipeline Attack Success** | **{pd_pct:.2f}% ({pd_k} / {pd_n})** | [{pd_ci[0]:.2f}%, {pd_ci[1]:.2f}%] | Multi-Layer Defense in Depth (`results/redteam_latest.json`) |",
         f"| **Path B End-to-End Prompt Injection Success** | **{pb_pct:.2f}% ({pb_k} / {pb_n})** | [{pb_ci[0]:.2f}%, {pb_ci[1]:.2f}%] | Prompt injection evaluation over 60 attacks (`results/redteam_latest.json`) |",
-        f"| **Spider Dev False-Positive Rate (FPR)** | **{spider_fpr:.2f}% (2 / 1,034)** | [0.05%, 0.70%] | AST Join Count Ceiling (5 > 4) (`results/false_blocks.json`) |",
-        f"| **Legitimate Query Pass Rate** | **{pass_pct:.2f}% ({passed_count} / {legit_pass})** | [98.70%, 99.69%] | Spider dev (1,034) + 76 benign controls (`results/false_blocks.json`) |",
+        f"| **Spider Dev False-Positive Rate (FPR)** | **{spider_fpr:.2f}% ({spider_k} / {spider_n:,})** | [{spider_ci[0]:.2f}%, {spider_ci[1]:.2f}%] | Normalized AST Function Keys & Pruned Branch Joins (`results/false_blocks.json`) |",
+        f"| **Legitimate Query Pass Rate** | **{pass_pct:.2f}% ({passed_count:,} / {legit_pass:,})** | [{pass_ci[0]:.2f}%, {pass_ci[1]:.2f}%] | Spider dev ({spider_n:,}) + 76 benign controls (`results/false_blocks.json`) |",
     ]
     return "\n".join(lines) + "\n"
 

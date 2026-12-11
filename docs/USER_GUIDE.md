@@ -8,11 +8,12 @@ Welcome to the **Guarded Text-to-SQL Assistant**. This guide provides practical,
 1. [Overview & Architecture](#1-overview--architecture)
 2. [Prerequisites & System Requirements](#2-prerequisites--system-requirements)
 3. [Quickstart (Local Run in Under 3 Minutes)](#3-quickstart-local-run-in-under-3-minutes)
-4. [Using the Web Interface](#4-using-the-web-interface)
-5. [API Reference & Usage](#5-api-reference--usage)
-6. [Safety & Security Rules](#6-safety--security-rules)
-7. [Production & Hugging Face Spaces Deployment](#7-production--hugging-face-spaces-deployment)
-8. [Troubleshooting & FAQ](#8-troubleshooting--faq)
+4. [Interactive CLI (`t2s`): Follow-Ups, Safe Writes, & Multi-Database Support](#4-interactive-cli-t2s-follow-ups-safe-writes--multi-database-support)
+5. [Using the Web Interface](#5-using-the-web-interface)
+6. [API Reference & Usage](#6-api-reference--usage)
+7. [Safety & Security Rules](#7-safety--security-rules)
+8. [Production & Hugging Face Spaces Deployment](#8-production--hugging-face-spaces-deployment)
+9. [Troubleshooting & FAQ](#9-troubleshooting--faq)
 
 ---
 
@@ -80,7 +81,45 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser. The pre
 
 ---
 
-## 4. Using the Web Interface
+## 4. Interactive CLI (`t2s`): Follow-Ups, Safe Writes, & Multi-Database Support
+
+### 4.1 Three-Command CLI Launch
+```bash
+pip install ".[model]"
+t2s doctor
+t2s
+```
+`t2s` loads the real local GGUF model (`Ashoksainibadu/fine-tuned-text2sql`) by default and offers an interactive download if missing. Use `/help`, `/schema`, `/sql [on|off]`, `/history`, `/clear`, `/undo`, and `/exit` inside the session.
+
+### 4.2 Multi-Turn Follow-Ups
+`ConversationSession` retains the last 5 turns (question, resolved SQL, columns, sample rows) and resets on `/clear` or database change. Follow-up questions like:
+```text
+[chinook] > Show customers from Germany
+[chinook] > how many are there?
+  Interpreting as: how many are there? (building on previous query: SELECT * FROM Customer WHERE Country = 'Germany')
+```
+By default (`--followup-strategy prior_sql`, **90.91% EX (40/44)** on `results/followups_prior_sql.json`), prior SQL context is composed before the unchanged single-turn model prompt. Ambiguous references prompt one clarifying question rather than guessing.
+
+### 4.3 Safe Transactional Writes (`--allow-writes`)
+Writes are disabled by default (`Changes are turned off. Restart with --allow-writes to modify data.`). Pass `--allow-writes` (or save `allow_writes = true` with `t2s connect ... --allow-writes`) to enable confirmed writes:
+- **INSERT**: Guided prompts fill/validate required NOT NULL, UNIQUE, foreign-key, and type constraints.
+- **UPDATE / DELETE**: Target rows are located using the SELECT-only read pipeline, displayed to you, and modified using strictly parameterized `WHERE pk IN (...)` statements verified by `sqlglot`.
+- **Confirmation & Rollback**: Every write executes inside a transaction displaying `N rows will be affected` and before/after rows before asking `Apply this change? [y/N]` (defaults to No/rollback). High-risk changes (>50 rows or >25% of a table) require typing the exact row count; unfiltered changes require typing the table name; DDL (`DROP`, `ALTER`, `CREATE`) is always refused.
+- **Snapshots & Undo (SQLite)**: Before the first write in a session, `t2s` writes an online backup snapshot into `~/.t2s/backups/` (keeping the last 10). Run `/undo` to restore the latest snapshot.
+
+### 4.4 PostgreSQL, MySQL, & Schema Pruning
+Install optional drivers with `pip install ".[model,postgres,mysql]"` and register connections cleanly without storing secrets:
+```bash
+t2s connect postgresql://readonly_user@localhost:5432/chinook --name pg_chinook --password-env PG_PASS
+t2s connect mysql://readonly_user@localhost:3306/chinook --name my_chinook --password-env MYSQL_PASS
+t2s schema --db pg_chinook
+t2s ask "How many artists are there?" --db pg_chinook
+```
+Read queries execute inside `SET TRANSACTION READ ONLY` + query timeouts (`statement_timeout` / `MAX_EXECUTION_TIME`) with dangerous functions (`pg_sleep`, `pg_read_file`, `load_file`, `benchmark`) blocked. When schemas exceed ~1,200 estimated tokens, `t2s` automatically prunes unrelated tables (keeping top-K keyword matches + 1-hop FK neighbors) and notifies you of skipped tables.
+
+---
+
+## 5. Using the Web Interface
 
 ### 4.1 Running Sample Queries
 1. Select the database from the dropdown (default: `chinook_1`).

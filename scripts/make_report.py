@@ -77,9 +77,9 @@ def generate_all_reports() -> None:
 - Config D (Quantized GGUF Q4_K_M): {acc_d * 100:.2f}% (Valid SQL Rate: {valid_d * 100:.2f}%)
 
 ## Latency Summary (Q4_K_M on Serving Hardware)
-- Median Latency (p50): {latency['metrics']['p50_latency_sec']:.2f} s
-- 95th Percentile Latency (p95): {latency['metrics']['p95_latency_sec']:.2f} s
-- Hardware: {latency['hardware']['description']}
+- Median Latency (p50): {latency["metrics"]["p50_latency_sec"]:.2f} s
+- 95th Percentile Latency (p95): {latency["metrics"]["p95_latency_sec"]:.2f} s
+- Hardware: {latency["hardware"]["description"]}
 
 ## Safety Suite Summary
 - Path A Attack Block Rate: {path_a_rate * 100:.2f}% ({path_a_k} / {path_a_n})

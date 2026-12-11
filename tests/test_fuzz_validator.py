@@ -141,7 +141,9 @@ def test_validator_fuzz_invariants(query: str):
         # Invariant 5: Allowed output is exactly one statement
         clean_rewritten = rewritten.rstrip(";").strip()
         # Must parse to exactly one statement
-        parsed_rewritten = [s for s in sqlglot.parse(clean_rewritten, read="sqlite") if s is not None]
+        parsed_rewritten = [
+            s for s in sqlglot.parse(clean_rewritten, read="sqlite") if s is not None
+        ]
         assert len(parsed_rewritten) == 1, (
             f"Allowed rewritten SQL must contain only one statement: {rewritten}"
         )

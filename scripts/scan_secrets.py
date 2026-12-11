@@ -63,7 +63,9 @@ def main() -> int:
         ]
     except Exception as e:
         print(f"Failed to list git files: {e}")
-        tracked_files = [p for p in PROJECT_ROOT.rglob("*") if p.is_file() and ".git" not in p.parts]
+        tracked_files = [
+            p for p in PROJECT_ROOT.rglob("*") if p.is_file() and ".git" not in p.parts
+        ]
 
     all_hits = []
     for f in tracked_files:

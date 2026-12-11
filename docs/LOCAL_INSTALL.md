@@ -16,68 +16,60 @@ This guide covers everything needed to run the **Text-to-SQL Assistant** on your
 
 ---
 
-## 1. Installation (One-Time Setup)
+## 1. Three-Command Installation & Launch
 
 ```bash
-# Clone the repository
 git clone https://github.com/AshokSingodia-Codes/fine-tuned-text2sql.git
 cd fine-tuned-text2sql
-
-# Create a virtual environment
 python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
 
-# Activate it
-# On Linux/Mac:
-source .venv/bin/activate
-# On Windows (PowerShell):
-.\.venv\Scripts\Activate.ps1
-
-# Install all dependencies
-make setup
-# (or without make: pip install -r requirements.txt && pip install -e .)
+pip install ".[model]"
+t2s doctor
+t2s
 ```
+
+- **Windows note:** `pip install ".[model]"` installs the pinned `llama-cpp-python==0.3.19` CPU wheel without a C++ compiler (avoiding newer wheel AVX illegal-instruction crashes on Intel 12th-gen CPUs).
+- **Optional PostgreSQL / MySQL drivers:** `pip install ".[model,postgres,mysql]"`
+- **Developer & test tools:** `pip install -r requirements.txt -r requirements-dev.txt`
 
 ---
 
 ## 2. Quick Start — Query Your Own Database
 
-You **do not need** the real AI model for this. The `mock` backend returns structured placeholder responses instantly, which is useful for testing the pipeline.
+Running `t2s` uses your real local GGUF model (automatically offering a `[Y/n]` download from `Ashoksainibadu/fine-tuned-text2sql` on first run if weights are not found locally). Explicit `--mock` mode is **only** for offline CI/UI testing and always prints a clear `MOCK MODE: SQL is fake, not from the model` banner.
 
-### Option A — CLI (fastest, no server needed)
+### Option A — CLI (`t2s`)
 
 ```bash
-# Query any .sqlite file in plain English
-python scripts/query_cli.py \
-    --db /path/to/your/database.sqlite \
-    --question "How many customers signed up last month?"
+# Guided interactive assistant (supports .sqlite, .sqlite3, .db, spaces in paths)
+t2s
 
-# Interactive REPL (ask multiple questions)
-python scripts/query_cli.py --db mydb.sqlite --interactive
+# One-shot question against any SQLite file (or saved Postgres/MySQL connection)
+t2s ask "How many artists are there?" --db "db/seeds/chinook.sqlite"
 
-# Validate a raw SQL query through the safety guardrail
-python scripts/query_cli.py --validate "DROP TABLE users;"
-# → Output: ✗  BLOCKED BY GUARDRAIL  • Forbidden root statement: DROP
+# Interactive REPL with follow-ups & optional confirmed writes (--allow-writes)
+t2s --db "my company data.db" --allow-writes
 
-# Point at a whole directory of .sqlite files
-python scripts/query_cli.py \
-    --db-dir /path/to/databases/ \
-    --db-id my_database \
-    --question "Show top 10 records"
+# Connect a PostgreSQL or MySQL database (passwords via env var or prompt — never stored)
+t2s connect postgresql://readonly_user@localhost:5432/chinook --name chinook_pg --password-env PG_PASS
+t2s schema --db chinook_pg
 
-# List all databases in a directory
-python scripts/query_cli.py --db-dir /path/to/databases/
+# Validate raw SQL through the AST safety guardrail
+t2s --validate "DROP TABLE users;"
 
-# JSON output (for piping to other tools)
-python scripts/query_cli.py --db mydb.sqlite --question "Count rows" --json
+# Explicit offline mock test mode (prints fake-output warning banner)
+t2s --mock --db "db/seeds/chinook.sqlite" -q "Count rows" --json
 ```
 
 ### Option B — Web UI + API Server
 
 ```bash
-# Terminal 1: Start the API server (mock, no model required)
-make serve
+# Terminal 1: Start the API server (real GGUF model by default)
+MODEL_BACKEND=llama_cpp MODEL_PATH=models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf DB_DIR=db/seeds uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 
-# Terminal 2: Start the React frontend
+# Terminal 2: Start the React frontend (optional)
 make react-dev
 ```
 
@@ -356,17 +348,17 @@ Even if the model generates a malicious query, layers 2 and 3 prevent execution.
 
 ## 9. Troubleshooting
 
-**`ModuleNotFoundError: No module named 'src.t2s'`**
-→ Run `pip install -e .` or set `PYTHONPATH=.`
+**`ModuleNotFoundError: No module named 't2s'`**
+→ Run `pip install -e ".[model]"` from the repository root inside your venv.
 
 **`Model is warming up` in the UI**
-→ The mock backend should be instant. If you see this with `llama_cpp`, the GGUF model is still loading (~30s).
+→ Loading the 1.9 GB GGUF model into RAM takes ~10–30s on CPU on first startup; `--mock` initializes immediately with an explicit mock banner.
 
-**CLI query returns mock SQL like `SELECT 1`**
-→ You're using `--backend mock` (default). Use `--backend llama_cpp --model path/to.gguf` for real inference.
+**CLI fails with missing GGUF model**
+→ Either accept the `[Y/n]` download prompt in `t2s`, download weights manually with `huggingface_hub`, or pass `--mock` explicitly for offline placeholder output.
 
-**Upload fails: "Only .sqlite or .db files are accepted"**
-→ Make sure your file extension is exactly `.sqlite` or `.db`. Rename if needed.
+**Upload fails: "Invalid SQLite database"**
+→ `.sqlite`, `.sqlite3`, `.db`, and `.db3` files are supported and verified using the 16-byte `SQLite format 3` header.
 
 **`Database 'mydb' not found` on the server**
 → The server only serves databases in `DB_DIR`. Restart with `DB_DIR=/your/path make serve` or use the upload endpoint.

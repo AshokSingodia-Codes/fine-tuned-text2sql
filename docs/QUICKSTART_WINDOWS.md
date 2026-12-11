@@ -30,27 +30,25 @@ python -m venv .venv
 ```
 *(If PowerShell blocks script activation, run: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`)*
 
-### Step 3: Install Dependencies
+### Step 3: Three-Command Install & Launch (`t2s`)
+On Windows PowerShell, the `[model]` extra installs the pinned prebuilt CPU wheel (`llama-cpp-python==0.3.19` from `https://abetlen.github.io/llama-cpp-python/whl/cpu`) so no Visual Studio C++ Build Tools are required:
+
 ```powershell
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-pip install -e .
+pip install ".[model]"
+t2s doctor
+t2s
 ```
 
-### Step 4: Install `llama-cpp-python`
+- `t2s doctor` verifies Python >= 3.11, `sqlglot`, `huggingface_hub`, `llama_cpp`, GGUF model weights, and SQLite access.
+- On the first run without local weights, `t2s` prompts `[Y/n]` to download the public 1.93 GB GGUF file from `Ashoksainibadu/fine-tuned-text2sql` cleanly (or re-use manual download in Step 4).
+- To query PostgreSQL or MySQL as well: `pip install ".[model,postgres,mysql]"`
 
-#### Recommended: Prebuilt CPU Wheel (Fastest, No C++ Compiler Needed)
+*(Manual Wheel / Source Build Notes)*
 ```powershell
-pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+# Manual CPU wheel (if installing from requirements.txt without .[model]):
+pip install llama-cpp-python==0.3.19 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 ```
-
-#### Build From Source (Requires CMake & Visual Studio C++ Build Tools)
-If building from source without prebuilt wheels:
-```powershell
-pip install cmake
-pip install llama-cpp-python --no-binary llama-cpp-python
-```
-*Note: If Visual Studio C++ Build Tools are not installed, building from source fails with:*
+If building from source instead (`pip install cmake` + `pip install llama-cpp-python --no-binary llama-cpp-python`) without Visual Studio C++ Build Tools, pip fails with:
 ```text
 CMake Error: CMAKE_C_COMPILER not set, after EnableLanguage
 CMake Error: CMAKE_CXX_COMPILER not set, after EnableLanguage
@@ -80,21 +78,21 @@ cd ..
 
 ## 5. Run the Application
 
-### Option A: Real LLM Inference (CPU)
+### Option A: Real LLM HTTP Server (CPU)
 ```powershell
 $env:MODEL_BACKEND="llama_cpp"
 $env:MODEL_PATH="models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"
 $env:DB_DIR="db/seeds"
 $env:PORT="8000"
-uvicorn src.t2s.serving.app:app --host 127.0.0.1 --port 8000
+uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 ```
 
-### Option B: Instant Mock Mode (Zero Weight)
+### Option B: Instant Mock Mode (Explicit Test Banner Only)
 ```powershell
 $env:MODEL_BACKEND="mock"
 $env:DB_DIR="db/seeds"
 $env:PORT="8000"
-uvicorn src.t2s.serving.app:app --host 127.0.0.1 --port 8000
+uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 ```
 
 Open your browser to:

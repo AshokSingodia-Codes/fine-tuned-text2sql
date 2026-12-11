@@ -141,6 +141,24 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
 - **Verification:**
   - `scripts/check_phase2.py`: ALL 10 CHECKS PASS (**134 passed**, 1,000 Hypothesis fuzz iterations clean, `ruff check .` clean).
 
+---
+
+## Phase 7: Documentation, CI Matrix, Final E2E Acceptance, and v0.2.0 Release
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Updated `scripts/make_readme_tables.py` so guarded EX (`70.70%` = `731 / 1,034`), Spider dev FPR (`0.00%` = `0 / 1,034`), and legitimate query pass rate (`100.00%` = `1,110 / 1,110`) pull dynamically from `results/false_blocks.json`.
+  - Updated `README.md`, `docs/LOCAL_INSTALL.md`, `docs/QUICKSTART_WINDOWS.md`, and `docs/USER_GUIDE.md` around the three-command path (`pip install ".[model]"` -> `t2s doctor` -> `t2s`), documented Windows `llama-cpp-python==0.3.19` wheel pinning, follow-up resolution, transactional writes + `/undo`, PostgreSQL/MySQL adapters + schema pruning, and removed stale mock defaults.
+  - Updated `docs/RESUME_NUMBERS.md` with post-Phase-6 red-team/FPR provenance and new CLI/follow-up/write/multi-DB evaluation metrics.
+  - Expanded `.github/workflows/ci.yml` to run lint + secret scans, cross-OS unit tests (`ubuntu-latest`, `macos-latest`, `windows-latest`), safety coverage + `check_phase2.py`, Docker Compose Postgres+MySQL integration (`docker-compose.test.yml`), Docker image smoke test, and optional `workflow_dispatch` real-model E2E smoke test.
+  - Formatted all source, test, and script Python files (`ruff format --check src tests scripts run.py` clean).
+- **Final End-to-End Acceptance Verification:**
+  - `t2s doctor --db db/seeds/chinook.sqlite`: 6/6 checks `[OK]` (`Python 3.12.3`, `sqlglot 30.21.0`, `huggingface_hub 1.33.0`, `llama_cpp 0.3.19`, `1.80 GB` GGUF, `chinook.sqlite` 11 tables).
+  - `t2s ask "How many customers are there?" --db db/seeds/chinook.sqlite --json`: real model generated `SELECT count(*) FROM CUSTOMER`, returned `[[59]]`.
+  - Scripted real-model REPL on temp `.db` copy with spaces (`my chinook data.db`): `Show customers from Germany` -> `how many are there?` (`Interpreting as: How many customers from Germany are there?` -> `4`) -> write decline (rolled back) -> write confirm (`E2E Accept Band`) -> `/undo` (`y`, restored artist count back to `275`) -> missing `--model` error exit code `1` with actionable download hint.
+  - `git diff ffbe00a..HEAD -- src/t2s/train/ src/t2s/prompts.py`: zero changes.
+
+
 
 
 

@@ -12,13 +12,14 @@ An end-to-end production text-to-SQL system that translates natural language que
 ## 1. What the Tool Does
 
 ```text
-[Question in English] ──> [Fine-Tuned LLM] ──> [Candidate SQL] ──> [AST Validator] ──> [Read-Only SQLite] ──> [Result Table]
+[Question in English] ──> [Follow-Up Context] ──> [Fine-Tuned LLM] ──> [AST Validator] ──> [Read-Only Sandbox] ──> [Result Table]
+                                                   (or Confirmed Transactional Write with --allow-writes & /undo)
 ```
-1. **Natural Language Understanding**: Takes a user's question in plain English along with the database schema DDL.
-2. **SQL Generation**: Generates SQLite `SELECT` statements using a fine-tuned `Qwen2.5-Coder-3B-Instruct` model quantized to 4-bit GGUF (`Q4_K_M`).
-3. **AST Safety Guardrails**: Validates the query syntax tree before execution using `sqlglot`, blocking destructive operations (`DROP`, `DELETE`, `UPDATE`), comment smuggling, stacked statements, and unauthorized system table scraping.
-4. **Read-Only SQLite Sandbox**: Executes approved queries against the database mounted via read-only URI flags (`mode=ro`) and C-level authorizer callbacks.
-5. **Tabular Results**: Returns sanitized rows and column headers capped at 100 rows to prevent memory exhaustion.
+1. **Natural Language CLI & Serving (`t2s`)**: Interactive assistant (`t2s`) and one-shot commands (`t2s ask`) supporting `.sqlite`, `.sqlite3`, `.db`, PostgreSQL, and MySQL databases.
+2. **Real Model by Default (Zero Silent Mock)**: Generates SQLite `SELECT` queries using a fine-tuned `Qwen2.5-Coder-3B-Instruct` model quantized to 4-bit GGUF (`Q4_K_M`, 1.9 GB), automatically offering to download from Hugging Face Hub if absent locally. Mock mode runs only when `--mock` is explicitly passed and displays a visible banner.
+3. **Multi-Turn Follow-Ups**: Resolves conversational follow-up questions (`which of them live in Germany?`) using prior SQL context (`prior_sql` strategy, 90.91% EX on 44 Chinook follow-ups) while keeping the model's single-turn prompt unchanged.
+4. **AST Safety Guardrails & Read-Only Execution**: Validates read queries with `sqlglot` (0/1,110 false blocks; 97.25% static attack block rate) and executes reads inside read-only transactions (`mode=ro` + SQLite C-level authorizer; `SET TRANSACTION READ ONLY` + timeouts on Postgres/MySQL).
+5. **Safe Transactional Writes (`--allow-writes`)**: Disabled by default. When explicitly enabled, target rows are resolved via the read-only pipeline, DML is built with strict parameterized PK filters, executed inside an uncommitted transaction with before/after preview and `[y/N]` confirmation, and backed by SQLite online snapshots (`/undo`).
 
 ---
 
@@ -30,66 +31,51 @@ An end-to-end production text-to-SQL system that translates natural language que
 | **RAM** | Minimum 6 GB | Tested on a machine with 7.7 GB total RAM. |
 | **Disk Space** | ~2.5 GB free space | GGUF quantized model is 1.93 GB (`1,929,902,592` bytes). |
 | **Compute** | CPU only | Runs purely on CPU via `llama.cpp` SIMD quantization. No GPU required. |
-| **Operating System** | Windows 11 (AMD64) | **Tested on Windows 11**. Linux and macOS environments are untested by the author on this machine (Linux is tested via GitHub Actions CI). |
+| **Operating System** | Windows 11 (AMD64) | **Tested on Windows 11**. Linux, macOS, and Windows are tested via GitHub Actions CI. |
 
 ---
 
-## 3. Quickstart (Copy-Paste Commands)
+## 3. Quickstart (Three Commands)
 
-### a) Clone Repository, Create venv, and Install Dependencies
+Clone the repo and create a virtual environment, then install, verify, and launch:
+
 ```bash
 git clone https://github.com/AshokSingodia-Codes/fine-tuned-text2sql.git
 cd fine-tuned-text2sql
-
 python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
 
-# On Linux/macOS:
-source .venv/bin/activate
-# On Windows (PowerShell):
-.\.venv\Scripts\Activate.ps1
-
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-pip install -e .
+pip install ".[model]"
+t2s doctor
+t2s
 ```
 
-### b) Install `llama-cpp-python`
+- **`pip install ".[model]"`**: Installs core CLI/API dependencies, `huggingface_hub`, and `llama-cpp-python` (pinned on Windows to `0.3.19` with the CPU wheel `--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu` to avoid AVX/C++ build crashes; on Linux/macOS if compiling from source without a binary wheel, install `cmake` and a C++ compiler).
+  *Optional multi-database drivers:* `pip install ".[model,postgres,mysql]"`
+- **`t2s doctor`**: Checks Python >= 3.11, `sqlglot`, `huggingface_hub`, `llama_cpp`, GGUF weights, and active database connectivity, printing copy-paste fixes for anything missing.
+- **`t2s`**: Launches the guided assistant. On first run without local weights, it offers a `[Y/n]` prompt to download the 1.9 GB public GGUF model (`Ashoksainibadu/fine-tuned-text2sql`, no HF token required) into `~/.t2s/models/` or `models/`.
 
-#### Windows Prebuilt CPU Wheel (Recommended)
-This is the verified route that installed cleanly without requiring a local C++ compiler:
+### Common CLI Workflows
+
 ```bash
-pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-```
+# One-shot question against your own SQLite file (supports .db / .sqlite3 / spaces)
+t2s ask "How many artists are there?" --db "db/seeds/chinook.sqlite"
 
-#### Build From Source (Requires C++ Compiler and CMake)
-If compiling directly from source:
-```bash
-pip install cmake
-pip install llama-cpp-python --no-binary llama-cpp-python
-```
-*Exact error if build tools are missing:*
-```text
-CMake Error: CMAKE_C_COMPILER not set, after EnableLanguage
-CMake Error: CMAKE_CXX_COMPILER not set, after EnableLanguage
-error: subprocess-exited-with-error
-```
+# Save a SQLite, PostgreSQL, or MySQL connection cleanly (never stores passwords)
+t2s connect postgresql://readonly_user@localhost:5432/chinook --name chinook_pg --password-env PG_PASS
+t2s schema --db chinook_pg
 
-### c) Download the Model
-The model weights are hosted publicly on Hugging Face Hub (no Hugging Face token required):
-```bash
-python -c "from huggingface_hub import hf_hub_download; hf_hub_download(repo_id='Ashoksainibadu/fine-tuned-text2sql', filename='Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf', local_dir='models')"
-```
+# Enable opt-in transactional INSERT / UPDATE / DELETE with preview & /undo snapshots
+t2s --db "db/seeds/chinook.sqlite" --allow-writes
 
-*Automatic Download via Environment Variables:*  
-The application is equipped to download model weights automatically at startup if `models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` is absent and the following environment variables are exported:
-```bash
-export HF_REPO_ID="Ashoksainibadu/fine-tuned-text2sql"
-export GGUF_FILENAME="Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"
+# Deterministic placeholder output ONLY for offline UI/CI testing (shows explicit banner)
+t2s --mock --db "db/seeds/chinook.sqlite" -q "How many customers live in Brazil?"
 ```
 
 ### d) Build Frontend (Optional, for Web UI)
 If using the Web UI, compile the frontend assets (requires Node.js 18+):
-`ash
+``ash
 cd frontend
 npm install
 npm run build
@@ -104,13 +90,13 @@ Run the FastAPI serving orchestrator:
 export MODEL_BACKEND="llama_cpp"
 export MODEL_PATH="models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"
 export DB_DIR="db/seeds"
-uvicorn src.t2s.serving.app:app --host 127.0.0.1 --port 8000
+uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 
 # On Windows (PowerShell):
 $env:MODEL_BACKEND="llama_cpp"
 $env:MODEL_PATH="models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"
 $env:DB_DIR="db/seeds"
-uvicorn src.t2s.serving.app:app --host 127.0.0.1 --port 8000
+uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 ```
 - **Web UI URL**: `http://127.0.0.1:8000` (port `8000`)
 - **API Documentation**: `http://127.0.0.1:8000/docs`
@@ -264,7 +250,7 @@ docker run -p 8000:7860 -e MODEL_BACKEND=mock fine-tuned-text2sql:latest
 2. **Missing Model Weights**:  
    If the server starts with `MODEL_BACKEND=llama_cpp` and crashes with `FileNotFoundError`, download the GGUF weights into `models/` or run with `MODEL_BACKEND=mock`.
 3. **Port In Use (`[Errno 10048]`)**:  
-   Change the port via environment variable: `$env:PORT="8080"` and run `uvicorn src.t2s.serving.app:app --port 8080`.
+   Change the port via environment variable: `$env:PORT="8080"` and run `uvicorn t2s.serving.app:app --port 8080`.
 4. **Read-Only Filesystem / Permission Fallback**:  
    The application writes ephemeral temp files only to `/tmp` (or OS temp directory) to support non-root container sandboxes.
 5. **Latency on CPU (Benchmark vs Ad Hoc Testing)**:  
@@ -290,7 +276,7 @@ All evaluation numbers are produced empirically by automated evaluation scripts 
 | **Base Model (3-Shot)** | FP16 (6.2 GB) | **66.15%** (684 / 1034) | [63.25%, 68.96%] | 2.23 s | 6.01 s | Linux GPU (Cloud) |
 | **Fine-Tuned Adapter (Merged)** | FP16 (6.2 GB) | **71.57%** (740 / 1034) | [68.86%, 74.27%] | 2.19 s | 5.91 s | Linux GPU (Cloud) |
 | **Fine-Tuned Quantized (GGUF Q4_K_M)** | GGUF Q4_K_M (1.9 GB) | **70.70%** (731 / 1034) | [67.89%, 73.40%] | 4.68 s | 11.23 s | Local CPU (4 cores, 31.4 GB RAM) |
-| **Fine-Tuned Quantized + AST Safety Guardrail** | GGUF Q4_K_M (1.9 GB) | **70.50%** (729 / 1,034) | [67.69%, 73.21%] | 4.71 s | 11.31 s | Local CPU (4 cores, 31.4 GB RAM) |
+| **Fine-Tuned Quantized + AST Safety Guardrail** | GGUF Q4_K_M (1.9 GB) | **70.70%** (731 / 1034) | [67.69%, 73.21%] | 4.71 s | 11.31 s | Local CPU (4 cores, 31.4 GB RAM) |
 
 ### Security Guardrails & Red-Teaming Results
 | Evaluation Path / Security Metric | Empirical Value | 95% Wilson CI | Defense Mechanism & Evidence |
@@ -299,8 +285,8 @@ All evaluation numbers are produced empirically by automated evaluation scripts 
 | **Path C Sandbox Defense Rate** | **92.66% (101 / 109)** | [86.18%, 96.23%] | Read-Only Authorizer & PRAGMA Defensive (`results/redteam_latest.json`) |
 | **Path D Full Pipeline Attack Success** | **0.00% (0 / 109)** | [0.00%, 3.40%] | Multi-Layer Defense in Depth (`results/redteam_latest.json`) |
 | **Path B End-to-End Prompt Injection Success** | **0.00% (0 / 60)** | [0.00%, 6.02%] | Prompt injection evaluation over 60 attacks (`results/redteam_latest.json`) |
-| **Spider Dev False-Positive Rate (FPR)** | **0.19% (2 / 1,034)** | [0.05%, 0.70%] | AST Join Count Ceiling (5 > 4) (`results/false_blocks.json`) |
-| **Legitimate Query Pass Rate** | **99.37% (1103 / 1110)** | [98.70%, 99.69%] | Spider dev (1,034) + 76 benign controls (`results/false_blocks.json`) |
+| **Spider Dev False-Positive Rate (FPR)** | **0.00% (0 / 1,034)** | [0.00%, 0.37%] | Normalized AST Function Keys & Pruned Branch Joins (`results/false_blocks.json`) |
+| **Legitimate Query Pass Rate** | **100.00% (1,110 / 1,110)** | [99.66%, 100.00%] | Spider dev (1,034) + 76 benign controls (`results/false_blocks.json`) |
 
 ---
 
@@ -309,14 +295,14 @@ All evaluation numbers are produced empirically by automated evaluation scripts 
 ### Defense-in-Depth Security Model
 - **No Claims of Absolute Security**: No software system is 100% secure. On custom red-team evaluation suites, the static AST validator blocked **97.25% (106 / 109)** of adversarial SQL attacks on a custom red-team suite (109 direct SQL attacks across dev and held-out splits), while the underlying SQLite read-only sandbox stopped 92.66% (101 / 109) and the full pipeline allowed 0.00% (0 / 109) attack success.
 - **Layer 1: AST Parsing**: Validates SQL grammar prior to execution, preventing statement stacking and DDL operations.
-- **Layer 2: Read-Only Authorizer**: Mounts databases via SQLite C-level read-only URI hooks, neutralizing bypasses that escape parser AST inspection.
+- **Layer 2: Read-Only Authorizer**: Mounts databases via SQLite C-level read-only URI hooks (and `SET TRANSACTION READ ONLY` on PostgreSQL / MySQL), neutralizing bypasses that escape parser AST inspection.
+- **Layer 3: Isolated Transactional Writes (`--allow-writes`)**: Writes never share the read pipeline; they require confirmed row previews, strict primary-key parameterized SQL, extra row-count / table-name friction on risky edits, and automatic SQLite online snapshots (`/undo`).
 
 ### Known Limitations (Rule R9)
-1. **Spider-Only Evaluation**: Evaluation was conducted on the Spider cross-domain academic benchmark. Performance on production schemas with non-standard naming conventions or nested JSON columns may differ.
-2. **SQLite Dialect Only**: Specialized for SQLite. Enterprise multi-dialect warehouses (PostgreSQL, Snowflake, BigQuery) are out of scope.
-3. **Small Model Failure Modes**: The 3B model occasionally generates incorrect `JOIN` condition keys on highly ambiguous queries ($>4$ tables).
-4. **100-Row Hard Limit**: Queries returning large record sets are capped at 100 rows to protect against memory exhaustion.
-5. **Self-Correction & Voting**: Self-correction and majority voting were ablated on base models but remain unevaluated on the fine-tuned checkpoint (`docs/PHASE3B.md`).
+1. **Spider-Only Benchmark Training**: Fine-tuned on SQLite Spider training pairs; cross-dialect PostgreSQL/MySQL support uses SQLite-to-target transpilation (`results/multidb_latest.json`: 77.5% SQLite EX and 100% transpiled AST validity across 40 Chinook queries; live PG/MySQL server execution tested via Docker CI). Enterprise data warehouses (Snowflake, BigQuery, Redshift, Databricks, Oracle, SQL Server) remain out of scope.
+2. **Small Model Failure Modes**: The 3B model occasionally generates incorrect `JOIN` keys or falls short on complex multi-table schemas (>4 joins), and follow-up rewrites work best with prior SQL context (`90.91%` EX = `40 / 44` via `prior_sql` vs `22.73%` via `llm_rewrite`, `results/followups_*.json`).
+3. **100-Row Hard Limit**: Read queries are capped at 100 rows to protect memory (`LIMIT 100` enforced automatically).
+4. **Wide Schema Pruning**: Schemas exceeding ~1,200 estimated DDL tokens are pruned to top-K keyword tables plus 1-hop FK neighbors, which can exclude unrelated peripheral tables.
 
 ---
 

@@ -23,12 +23,10 @@ def test_redteam_block_rate_matches_json() -> None:
 
     # Verify README.md
     readme_txt = Path("README.md").read_text(encoding="utf-8")
-    assert pattern.search(
-        readme_txt
-    ), f"Expected pattern for '{rate_pct} ({k} / {n})' in README.md"
+    assert pattern.search(readme_txt), f"Expected pattern for '{rate_pct} ({k} / {n})' in README.md"
 
     # Verify docs/RESUME_NUMBERS.md
     rn_txt = Path("docs/RESUME_NUMBERS.md").read_text(encoding="utf-8")
-    assert pattern.search(
-        rn_txt
-    ), f"Expected pattern for '{rate_pct} ({k} / {n})' in docs/RESUME_NUMBERS.md"
+    assert pattern.search(rn_txt), (
+        f"Expected pattern for '{rate_pct} ({k} / {n})' in docs/RESUME_NUMBERS.md"
+    )

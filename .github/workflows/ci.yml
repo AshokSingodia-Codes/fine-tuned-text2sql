@@ -5,6 +5,13 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      run_real_model_e2e:
+        description: "Download GGUF weights and run real-model Chinook E2E smoke test"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   lint-and-secret-scan:
@@ -22,35 +29,70 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
       - name: Install Lint Tools
         run: |
           python -m pip install --upgrade pip
           pip install ruff
-      - name: Run Ruff Lint
-        run: ruff check .
+      - name: Run Ruff Lint & Repo Secret Check
+        run: |
+          ruff check .
+          python scripts/scan_secrets.py
 
-  test-and-coverage:
-    name: Unit Tests & Safety Coverage (No GPU / No Raw Data Required)
+  test-cross-platform:
+    name: Unit Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          pip install -e ".[postgres,mysql]"
+      - name: Run Unit Tests (Non-Integration)
+        run: pytest -m "not integration" -q
+
+  security-and-coverage:
+    name: Security Policy Hash & Fuzz Verification
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
           pip install hypothesis pytest-cov
-          pip install -e .
+          pip install -e ".[postgres,mysql]"
       - name: Run Tests with Coverage on src/t2s/safety
         run: |
-          pytest tests/ --ignore=tests/test_fuzz_validator.py --ignore=tests/test_parser_differential.py --cov=src/t2s/safety --cov-fail-under=80 -q
+          pytest tests/ -m "not integration" --ignore=tests/test_fuzz_validator.py --ignore=tests/test_parser_differential.py --cov=src/t2s/safety --cov-fail-under=80 -q
       - name: Run Phase 2 Security & Policy Hash Verification
         run: python scripts/check_phase2.py
+
+  integration-multidb:
+    name: Multi-DB Container Integration (SQLite + Postgres + MySQL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Multi-DB Compose Integration Suite
+        run: docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from integration-tests
+      - name: Cleanup Containers
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
 
   docker-build:
     name: Docker Build Check
@@ -60,8 +102,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Build Docker Demo Image
-        run: |
-          docker build -t text2sql-assistant:test .
+        run: docker build -t text2sql-assistant:test .
       - name: Run Container Smoke Test
         run: |
           docker run -d --name test-container -p 7860:7860 -e MODEL_BACKEND=mock text2sql-assistant:test
@@ -71,3 +112,22 @@ jobs:
           curl -f http://localhost:7860/ready || exit 1
           docker stop test-container
 
+  real-model-e2e:
+    name: Optional Real-Model E2E Smoke
+    if: github.event_name == 'workflow_dispatch' && inputs.run_real_model_e2e == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Package with Model Extra
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[model]"
+      - name: Download GGUF Model & Query Chinook
+        run: |
+          python -c "from huggingface_hub import hf_hub_download; hf_hub_download(repo_id='Ashoksainibadu/fine-tuned-text2sql', filename='Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf', local_dir='models')"
+          t2s doctor --db db/seeds/chinook.sqlite
+          t2s ask "How many artists are there?" --db db/seeds/chinook.sqlite --json
