@@ -5,9 +5,9 @@
 - [x] Baseline `pytest -q` (135 passed, 2 skipped), `ruff check .`, `ruff format --check`, `scan_secrets.py`, `check_phase2.py` recorded in `docs/BASELINE.md`
 
 ## Phase 1 – Repo Hygiene
-- [ ] Clutter evaluated/removed (`render.yaml` removed; ignore rules tightened for `results/smoke/`, `*.bin`, `*.pth`, `src/t2s.egg-info/`)
-- [ ] `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` present and consistent with `NOTICE`
-- [ ] Dependencies pinned in `requirements.txt`
+- [x] Clutter evaluated/removed (`render.yaml` removed; ignore rules tightened for `results/smoke/`, `*.bin`, `*.pth`, `src/t2s.egg-info/`)
+- [x] `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` present and consistent with `NOTICE`
+- [x] Dependencies pinned in `requirements.txt`
 
 ## Phase 2 – Track A: `openai_compat` Hardening
 - [ ] `service.py` passes `api_base`, `model`, `api_key`, `timeout` from `OPENAI_API_BASE` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_TIMEOUT`
