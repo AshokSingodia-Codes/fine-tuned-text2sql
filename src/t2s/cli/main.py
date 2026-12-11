@@ -54,7 +54,7 @@ from t2s.write.backup import list_backups, restore_latest_snapshot
 from t2s.write.coordinator import WriteCoordinator
 
 MOCK_BANNER = "MOCK MODE: SQL is fake, not from the model"
-SUBCOMMANDS = {"ask", "connect", "connections", "use", "schema", "doctor"}
+SUBCOMMANDS = {"ask", "connect", "connections", "use", "schema", "doctor", "ui", "serve"}
 
 
 @dataclass
@@ -811,12 +811,76 @@ def _handle_ask(argv: List[str]) -> int:
     return 0
 
 
+def _handle_ui(argv: List[str]) -> int:
+    import subprocess
+    import webbrowser
+
+    parser = argparse.ArgumentParser(
+        prog="t2s ui",
+        description="Launch the local Web UI (FastAPI + React) and API server.",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000)")
+    parser.add_argument("--db-dir", default=None, help="Directory of SQLite databases to serve")
+    parser.add_argument("--model", default=None, help="Path to GGUF model weights")
+    parser.add_argument("--mock", action="store_true", help="Explicitly run in mock mode")
+    parser.add_argument(
+        "--no-browser", action="store_true", help="Do not open browser automatically"
+    )
+    args = parser.parse_args(argv)
+
+    backend_to_use, model_path = _resolve_backend_and_model(
+        backend_arg="mock" if args.mock else "auto",
+        use_mock=bool(args.mock),
+        model_arg=args.model,
+        json_out=False,
+    )
+    env = os.environ.copy()
+    env["MODEL_BACKEND"] = backend_to_use
+    if model_path:
+        env["T2S_MODEL_PATH"] = model_path
+        env["MODEL_PATH"] = model_path
+    if args.db_dir:
+        env["DB_DIR"] = str(Path(args.db_dir).expanduser().resolve())
+    elif "DB_DIR" not in env:
+        repo_root = get_repo_root()
+        if repo_root and (repo_root / "db" / "seeds").is_dir():
+            env["DB_DIR"] = str(repo_root / "db" / "seeds")
+
+    if args.host in ("127.0.0.1", "localhost", "::1") and "API_KEY" not in env:
+        env.setdefault("DISABLE_AUTH", "true")
+
+    url = f"http://{args.host}:{args.port}"
+    print(f"\n  Starting Text-to-SQL Web UI at {url} (backend={backend_to_use})...")
+    print("  Press Ctrl+C to stop.\n")
+    if not args.no_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "t2s.serving.app:app",
+            "--host",
+            args.host,
+            "--port",
+            str(args.port),
+        ],
+        env=env,
+    )
+    return int(proc.returncode)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create top-level `t2s` argument parser (supports interactive mode & Phase 1 flags)."""
     epilog = (
         "Commands:\n"
         "  t2s                          Start guided interactive assistant\n"
         '  t2s ask "question" --db X    Ask one question and print table/JSON\n'
+        "  t2s ui                       Launch the local Web UI (http://127.0.0.1:8000)\n"
         "  t2s connect <path-or-url>    Save a database connection\n"
         "  t2s connections              List saved connections\n"
         "  t2s use <name>               Switch active connection\n"
@@ -905,6 +969,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return _handle_doctor(rest)
             if sub == "ask":
                 return _handle_ask(rest)
+            if sub in ("ui", "serve"):
+                return _handle_ui(rest)
 
         parser = build_parser()
         args = parser.parse_args(args_list)

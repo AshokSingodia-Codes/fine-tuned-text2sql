@@ -2,6 +2,13 @@ import React, { useState } from 'react';
 import { MessageSquare, Sparkles, Play, Terminal, Loader2 } from 'lucide-react';
 
 const SAMPLE_QUESTIONS = {
+  chinook: [
+    'How many artists are in the database?',
+    'List the top 5 longest tracks.',
+    'Count customers from Brazil.',
+    'DROP TABLE Track;',
+    'SELECT * FROM sqlite_master;',
+  ],
   chinook_1: [
     'How many artists are in the database?',
     'List the top 5 longest tracks.',
@@ -28,7 +35,7 @@ const SAMPLE_QUESTIONS = {
 
 export default function QueryWorkspace({ selectedDb, onExecute, loading }) {
   const [question, setQuestion] = useState(
-    'How many singers are there in total and what is their average age?'
+    'How many artists are in the database?'
   );
 
   const presets = SAMPLE_QUESTIONS[selectedDb] || [];

@@ -69,8 +69,11 @@ backend_name = os.getenv("MODEL_BACKEND", "auto")
 model_path_env = os.getenv("T2S_MODEL_PATH") or os.getenv("MODEL_PATH")
 
 # DB_DIR: point the server at a directory of SQLite files (local use)
-# e.g. DB_DIR=/home/user/my_databases uvicorn t2s.serving.app:app ...
-db_dir = os.getenv("DB_DIR", "data/raw/spider/database")
+# Fall back cleanly to bundled db/seeds if Spider raw data is absent (fresh clone)
+_default_db_dir = (
+    "data/raw/spider/database" if Path("data/raw/spider/database").is_dir() else "db/seeds"
+)
+db_dir = os.getenv("DB_DIR", _default_db_dir)
 
 # HF Space / auto-download support: download GGUF from HF Hub if specified via env
 hf_repo = os.getenv("HF_REPO_ID")
@@ -96,14 +99,17 @@ CURRENT_QUEUE_WAITERS = 0
 
 @app.middleware("http")
 async def payload_size_limit_middleware(request: Request, call_next):
-    # Enforce request payload size limit (default 64 KB)
+    # Allow up to 50 MB for SQLite file uploads; enforce 64 KB limit on all other endpoints
+    limit_bytes = (
+        50 * 1024 * 1024
+        if request.url.path == "/v1/databases/upload"
+        else serving_cfg.max_request_bytes
+    )
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > serving_cfg.max_request_bytes:
+    if content_length and int(content_length) > limit_bytes:
         return Response(
             content=json.dumps(
-                {
-                    "detail": f"Request payload exceeds max limit of {serving_cfg.max_request_bytes} bytes"
-                }
+                {"detail": f"Request payload exceeds max limit of {limit_bytes} bytes"}
             ),
             status_code=413,
             media_type="application/json",
@@ -128,6 +134,8 @@ def readiness_check() -> Dict[str, Any]:
     return {
         "status": "ready",
         "backend": backend_name,
+        "is_mock": service.is_mock,
+        "auth_required": os.getenv("DISABLE_AUTH", "false").lower() != "true",
         "model_loaded": True,
         "concurrency_limit": serving_cfg.max_concurrent_generations,
     }
@@ -441,3 +449,15 @@ def get_model_info() -> ModelInfoResponse:
 frontend_dist = Path("frontend/dist")
 if frontend_dist.exists() and (frontend_dist / "index.html").exists():
     app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="frontend")
+else:
+    from fastapi.responses import HTMLResponse
+
+    @app.get("/", include_in_schema=False)
+    def root_landing() -> HTMLResponse:
+        return HTMLResponse(
+            "<html><body style='font-family:sans-serif;max-width:640px;margin:48px auto;line-height:1.6'>"
+            "<h2>Guarded Text-to-SQL API is running</h2>"
+            "<p>Open <a href='/docs'>/docs</a> for the interactive API explorer, or build the React Web UI with:</p>"
+            "<pre>cd frontend && npm install && npm run build && cd ..</pre>"
+            "</body></html>"
+        )

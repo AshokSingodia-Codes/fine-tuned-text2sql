@@ -34,9 +34,7 @@ export default function DatabaseSelector({
       }
     } catch {
       setDatabases([
-        { db_id: 'concert_singer',    table_count: 4, source: 'builtin' },
-        { db_id: 'student_assessment',table_count: 3, source: 'builtin' },
-        { db_id: 'pets_1',            table_count: 3, source: 'builtin' },
+        { db_id: 'chinook', table_count: 11, source: 'builtin' },
       ]);
     }
   };
@@ -60,9 +58,9 @@ export default function DatabaseSelector({
   /* ── upload ─────────────────────────────────────────────────── */
   const handleUpload = async (file) => {
     if (!file) return;
-    if (!file.name.endsWith('.sqlite') && !file.name.endsWith('.db')) {
+    if (!/\.(sqlite|sqlite3|db|db3)$/i.test(file.name)) {
       setUploadState('error');
-      setUploadMsg('Only .sqlite or .db files are supported.');
+      setUploadMsg('Only .sqlite, .sqlite3, .db, or .db3 files are supported.');
       return;
     }
     setUploadState('uploading');

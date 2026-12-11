@@ -15,24 +15,39 @@ import axios from 'axios';
 const API_BASE = typeof __API_BASE__ !== 'undefined' ? __API_BASE__ : '';
 
 export default function App() {
-  const [selectedDb, setSelectedDb] = useState('concert_singer');
+  const [selectedDb, setSelectedDb] = useState('');
   const [includeSamples, setIncludeSamples] = useState(false);
   const [enableConsensus, setEnableConsensus] = useState(false);
+  const [apiKey, setApiKey] = useState(() => window.sessionStorage.getItem('t2s_api_key') || '');
   const [activeTab, setActiveTab] = useState('workspace');
   const [loading, setLoading] = useState(false);
   const [queryResult, setQueryResult] = useState(null);
+
+  const handleApiKeyChange = (val) => {
+    setApiKey(val);
+    if (val) {
+      window.sessionStorage.setItem('t2s_api_key', val);
+    } else {
+      window.sessionStorage.removeItem('t2s_api_key');
+    }
+  };
 
   const handleExecuteQuery = async (question) => {
     setLoading(true);
     setQueryResult(null);
     try {
-      const res = await axios.post(`${API_BASE}/v1/query`, {
-        db_id: selectedDb,
-        question,
-        include_sample_rows: includeSamples,
-        enable_consensus: enableConsensus,
-        n_samples: 5,
-      });
+      const headers = apiKey ? { 'X-API-Key': apiKey } : {};
+      const res = await axios.post(
+        `${API_BASE}/v1/query`,
+        {
+          db_id: selectedDb,
+          question,
+          include_sample_rows: includeSamples,
+          enable_consensus: enableConsensus,
+          n_samples: 5,
+        },
+        { headers }
+      );
       setQueryResult(res.data);
     } catch (err) {
       setQueryResult({
@@ -56,7 +71,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <Header />
+      <Header apiKey={apiKey} onApiKeyChange={handleApiKeyChange} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
 

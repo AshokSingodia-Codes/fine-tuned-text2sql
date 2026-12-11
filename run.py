@@ -36,23 +36,10 @@ def run_interactive_cli() -> None:
 
 
 def run_web_interface() -> None:
-    print("\n  Starting FastAPI Serving Backend on http://localhost:8000...")
-    print("  To launch the React UI, open a second terminal and run:")
-    print("    cd frontend && npm install && npm run dev\n")
-    try:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "uvicorn",
-                "t2s.serving.app:app",
-                "--port",
-                "8000",
-                "--reload",
-            ]
-        )
-    except KeyboardInterrupt:
-        print("\n  Web backend stopped.")
+    print("\n  Starting FastAPI + React Web UI on http://127.0.0.1:8000...")
+    from t2s.cli.main import main as cli_main
+
+    cli_main(["ui"])
 
 
 def run_sql_validator() -> None:

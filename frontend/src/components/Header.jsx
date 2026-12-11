@@ -5,8 +5,13 @@ import axios from 'axios';
 /* global __API_BASE__ */
 const API_BASE = typeof __API_BASE__ !== 'undefined' ? __API_BASE__ : '';
 
-export default function Header() {
-  const [status, setStatus] = useState({ health: 'checking', ready: 'checking' });
+export default function Header({ apiKey = '', onApiKeyChange }) {
+  const [status, setStatus] = useState({
+    health: 'checking',
+    ready: 'checking',
+    isMock: false,
+    authRequired: false,
+  });
 
   useEffect(() => {
     const check = async () => {
@@ -18,9 +23,11 @@ export default function Header() {
         setStatus({
           health: h.status === 200 ? 'online' : 'offline',
           ready: r.status === 200 ? 'ready' : 'warming',
+          isMock: Boolean(r.data?.is_mock),
+          authRequired: Boolean(r.data?.auth_required),
         });
       } catch {
-        setStatus({ health: 'offline', ready: 'offline' });
+        setStatus({ health: 'offline', ready: 'offline', isMock: false, authRequired: false });
       }
     };
     check();
@@ -53,8 +60,18 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Status + GitHub */}
+        {/* Status + API Key + GitHub */}
         <div className="flex items-center gap-3">
+          {status.authRequired && onApiKeyChange && (
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => onApiKeyChange(e.target.value)}
+              placeholder="X-API-Key"
+              title="Server requires X-API-Key (default: demo-secret-key)"
+              className="hidden md:block w-36 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+            />
+          )}
           {/* API status */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200 text-xs">
             {isOnline ? (
@@ -72,7 +89,9 @@ export default function Header() {
             <span className="text-slate-300">|</span>
             <Activity className="w-3 h-3 text-indigo-400" />
             <span className="text-slate-500">Engine:</span>
-            <span className="font-semibold text-indigo-600">GGUF Q4_K_M</span>
+            <span className={`font-semibold ${status.isMock ? 'text-amber-600' : 'text-indigo-600'}`}>
+              {status.isMock ? 'MOCK (Fake SQL)' : 'GGUF Q4_K_M'}
+            </span>
           </div>
 
           <a

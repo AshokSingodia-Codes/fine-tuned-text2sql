@@ -80,3 +80,22 @@ def test_model_info_endpoint():
     assert res.status_code == 200
     data = res.json()
     assert data["model_name"] == "Qwen2.5-Coder-3B-Instruct"
+
+
+def test_upload_sqlite_over_64kb_and_delete():
+    """Ensure SQLite uploads >64KB succeed (50MB cap) without hitting 64KB JSON limit."""
+    from pathlib import Path
+
+    chinook = Path("db/seeds/chinook.sqlite")
+    assert chinook.exists() and chinook.stat().st_size > 65536
+    with open(chinook, "rb") as f:
+        up = client.post(
+            "/v1/databases/upload",
+            files={"file": ("api_upload_test.sqlite3", f, "application/octet-stream")},
+        )
+    assert up.status_code == 200, up.text
+    uid = up.json()["db_id"]
+    assert up.json()["table_count"] == 11
+
+    del_res = client.delete(f"/v1/databases/{uid}")
+    assert del_res.status_code == 200
