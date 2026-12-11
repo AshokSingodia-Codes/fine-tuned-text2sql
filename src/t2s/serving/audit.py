@@ -3,11 +3,11 @@
 import hashlib
 import json
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import re
 import sqlite3
 import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
