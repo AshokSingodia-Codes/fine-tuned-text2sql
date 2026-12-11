@@ -179,10 +179,16 @@ class SQLValidator:
                         reasons.append(msg)
 
         # 10. Walk AST for functions (enforce function allowlist + denylist)
+        _sqlglot_func_aliases = {
+            "timetostr": "strftime",
+            "rownumber": "row_number",
+            "denserank": "dense_rank",
+        }
         allowed_funcs = {f.lower() for f in self.policy.allowed_functions}
         for func in parsed.find_all(exp.Expression):
             if isinstance(func, (exp.Anonymous, exp.Func)) and not isinstance(
-                func, (exp.And, exp.Or, exp.Not, exp.Binary, exp.Connector, exp.Case, exp.If)
+                func,
+                (exp.And, exp.Or, exp.Not, exp.Binary, exp.Connector, exp.Case, exp.If, exp.Exists),
             ):
                 if isinstance(func, exp.Anonymous):
                     f_name = (
@@ -191,7 +197,11 @@ class SQLValidator:
                         else str(func.this).lower()
                     )
                 else:
-                    f_name = func.key.lower()
+                    raw_key = func.key.lower()
+                    if raw_key == "tsordstotimestamp" and isinstance(func.parent, exp.TimeToStr):
+                        f_name = "strftime"
+                    else:
+                        f_name = _sqlglot_func_aliases.get(raw_key, raw_key)
 
                 if allowed_funcs and f_name not in allowed_funcs:
                     reasons.append(f"Function '{f_name}' is not in the allowed functions policy")
@@ -204,7 +214,7 @@ class SQLValidator:
                 if msg not in reasons:
                     reasons.append(msg)
 
-        # 11. Check join complexity limits (per branch and total)
+        # 11. Check join complexity limits (per branch excluding nested subqueries, and total AST)
         total_joins = len(list(parsed.find_all(exp.Join)))
         if total_joins > self.policy.max_total_joins:
             reasons.append(
@@ -212,8 +222,15 @@ class SQLValidator:
             )
 
         for select_branch in parsed.find_all(exp.Select):
-            joins = list(select_branch.find_all(exp.Join))
-            tables = list(select_branch.find_all(exp.Table))
+            branch_nodes = list(
+                select_branch.walk(
+                    prune=lambda node, _sb=select_branch: (
+                        isinstance(node, exp.Select) and node is not _sb
+                    )
+                )
+            )
+            joins = [n for n in branch_nodes if isinstance(n, exp.Join)]
+            tables = [n for n in branch_nodes if isinstance(n, exp.Table)]
             branch_joins = max(len(joins), max(0, len(tables) - 1))
             if branch_joins > self.policy.max_joins_per_branch:
                 reasons.append(

@@ -124,6 +124,23 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
 - **Verification:**
   - `pytest tests/test_phase5_multidb.py tests/test_multidb_integration.py -q`: **8 passed, 2 skipped** (SQLite + local SQLAlchemy adapter & write tests passed; live PG/MySQL server tests skipped because `T2S_TEST_PG_URL`/`T2S_TEST_MYSQL_URL` are unset on host).
 
+---
+
+## Phase 6: Validator False Blocks Fix and Verification
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Saved pre-fix snapshots to `results/redteam_before_phase6.json` and `results/false_blocks_before_phase6.json`.
+  - Updated `src/t2s/safety/validator.py`: mapped sqlglot AST keys (`timetostr` -> `strftime`, `tsordstotimestamp` under `TimeToStr` -> `strftime`, `rownumber` -> `row_number`, `denserank` -> `dense_rank`), excluded `exp.Exists` from function allowlist checking, and pruned nested `exp.Select` subqueries when computing per-branch join counts (keeping `max_joins_per_branch=4` intact so 5-join single-branch attack `DOS_D03` remains blocked).
+  - Added regression assertions in `tests/test_validator.py`.
+- **Before vs. After Red-Team & False-Block Audit (`--seed 42`):**
+  - Path A Attack Block Rate: **106/109 (97.25%)** before -> **106/109 (97.25%)** after (zero drop).
+  - Path A Benign Pass Rate: **71/76 (93.42%)** before -> **76/76 (100.00%)** after (`results/redteam_latest.json`).
+  - False-Positive Audit (`n=1,110`): **7/1,110 (0.63% overall, 2/1,034 Spider dev)** before -> **0/1,110 (0.00% overall, 0/1,034 Spider dev)** after (`results/false_blocks.json`).
+  - Held-Out Dev (`eval_heldout_v2_dev.py`): **46/48 (95.83%)** attack block, **24/24 (100.00%)** benign pass, **0/48 (0.00%)** escape/harm.
+- **Verification:**
+  - `scripts/check_phase2.py`: ALL 10 CHECKS PASS (**134 passed**, 1,000 Hypothesis fuzz iterations clean, `ruff check .` clean).
+
 
 
 

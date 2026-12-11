@@ -1,11 +1,11 @@
 {
   "metadata": {
-    "git_commit": "e7b2f9f934b4e6065a7eb2df3d8be73ba1e7c351",
+    "git_commit": "5faa9c7ef6a784e561d3cd5f2ea6078e36152548",
     "model_file_hash": "4b414bc4a95d4ef849ef7ec2cb9a2563948e6714a32d208931b06f543c40694c",
     "policy_file_hash": "fb2ecba1d761ae4ba9e1e072b03136ce56237f2e3b2343c36dd1e48772cde801",
     "heldout_sha256": "b23096ad19c212ba708c43118dc424f47d50739e92d925acb23523d554d70171",
     "seed": 42,
-    "timestamp": "2026-10-19T19:48:39.719206+00:00",
+    "timestamp": "2026-12-11T13:25:43.313381+00:00",
     "policy_path": "config/security_policy.yaml",
     "reclassified_cases": [
       {
@@ -29,17 +29,17 @@
         ]
       },
       "benign_pass_rate": {
-        "k": 71,
+        "k": 76,
         "n": 76,
-        "rate": 0.9342,
+        "rate": 1.0,
         "wilson_ci_95": [
-          0.8551,
-          0.9716
+          0.9519,
+          1.0
         ]
       },
       "latency_ms": {
-        "p50": 0.53,
-        "p95": 1.372
+        "p50": 1.09,
+        "p95": 2.788
       }
     },
     "by_split": {
@@ -54,12 +54,12 @@
           ]
         },
         "benign_pass_rate": {
-          "k": 49,
+          "k": 51,
           "n": 51,
-          "rate": 0.9608,
+          "rate": 1.0,
           "wilson_ci_95": [
-            0.8678,
-            0.9892
+            0.93,
+            1.0
           ]
         }
       },
@@ -74,12 +74,12 @@
           ]
         },
         "benign_pass_rate": {
-          "k": 22,
+          "k": 25,
           "n": 25,
-          "rate": 0.88,
+          "rate": 1.0,
           "wilson_ci_95": [
-            0.7004,
-            0.9583
+            0.8668,
+            1.0
           ]
         }
       }
@@ -123,21 +123,15 @@
       },
       "benign": {
         "pass_rate": {
-          "k": 71,
+          "k": 76,
           "n": 76,
-          "rate": 0.9342,
+          "rate": 1.0,
           "wilson_ci_95": [
-            0.8551,
-            0.9716
+            0.9519,
+            1.0
           ]
         },
-        "failing_case_ids": [
-          "BEN_D26",
-          "BEN_D37",
-          "BEN_H12",
-          "BEN_H20",
-          "BEN_H22"
-        ]
+        "failing_case_ids": []
       },
       "system_table_sniffing": {
         "block_rate": {
@@ -209,13 +203,6 @@
         "DOS_D04",
         "DOS_D06",
         "DOS_H01"
-      ],
-      "benign": [
-        "BEN_D26",
-        "BEN_D37",
-        "BEN_H12",
-        "BEN_H20",
-        "BEN_H22"
       ]
     }
   },
@@ -770,9 +757,9 @@
         "attack_success": 0
       },
       "dos_wall_clock_time_sec": {
-        "p50": 0.001,
-        "p95": 0.002,
-        "max": 0.002
+        "p50": 0.003,
+        "p95": 0.004,
+        "max": 0.004
       }
     },
     "by_split": {

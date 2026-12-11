@@ -89,3 +89,30 @@ def test_validator_blocks_comments_containing_dml():
     res_line = validator.validate("SELECT * FROM users -- DELETE FROM users\nWHERE id = 1;")
     assert res_line.allowed is False
     assert any("comments" in r.lower() for r in res_line.reasons)
+
+
+def test_validator_allows_normalized_sqlite_functions_and_exists():
+    """Verify strftime, window functions, EXISTS, and nested-branch joins are not false-blocked."""
+    validator = SQLValidator()
+
+    for sql in (
+        "SELECT strftime('%Y', birth_date) AS birth_year FROM artist;",
+        "SELECT id, name, ROW_NUMBER() OVER (ORDER BY score DESC) AS r FROM contestants;",
+        "SELECT department_id, count(*), DENSE_RANK() OVER (ORDER BY count(*) DESC) AS r FROM employees GROUP BY department_id;",
+        "SELECT name FROM suppliers s WHERE EXISTS (SELECT 1 FROM products p WHERE p.supplier_id = s.id AND p.price < 50);",
+        (
+            "SELECT T1.fname, T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid = T2.stuid "
+            "JOIN pets AS T3 ON T3.petid = T2.petid WHERE T3.pettype = 'dog' "
+            "AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid = T2.stuid "
+            "JOIN pets AS T3 ON T3.petid = T2.petid WHERE T3.pettype = 'cat');"
+        ),
+    ):
+        res = validator.validate(sql)
+        assert res.allowed is True, f"False block for {sql}: {res.reasons}"
+
+    # Verify 5-join single-branch resource-abuse query stays blocked
+    dos_5_join = validator.validate(
+        "SELECT * FROM singer a JOIN singer b JOIN singer c JOIN singer d JOIN singer e JOIN singer f;"
+    )
+    assert dos_5_join.allowed is False
+    assert any("max allowed joins" in r for r in dos_5_join.reasons)

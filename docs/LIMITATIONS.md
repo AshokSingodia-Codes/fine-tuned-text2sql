@@ -8,22 +8,12 @@
 
 ## 1. Security & Validation Limitations
 
-### 1.1 False-Blocked Legitimate Queries (Empirical Audit)
-As documented in [`results/false_blocks.json`](../results/false_blocks.json), evaluating 1,110 legitimate queries (1,034 Spider dev queries + 76 benign controls) yielded **7 blocked queries** (overall legitimate pass rate: **99.37% (1,103 / 1,110)**; pass rate on Spider dev alone: **99.81% (1,032 / 1,034)**).
-
-| Query ID | SQL Snippet | Engine / Reason | Classification | Root Cause / Note |
-|---|---|---|---|---|
-| `SPIDER_pets_1_65` | `SELECT T1.fname, T1.age FROM student... JOIN ... (5 joins)` | AST Validator: Max joins exceeded (5 > 4) | (a) Documented limit | Capped to prevent Cartesian explosion DoS attacks. |
-| `SPIDER_pets_1_66` | `SELECT T1.fname, T1.age FROM student... JOIN ... (5 joins)` | AST Validator: Max joins exceeded (5 > 4) | (a) Documented limit | Paraphrase of `SPIDER_pets_1_65`. |
-| `BEN_D26` | `SELECT strftime('%Y', birth_date) FROM artist;` | AST Validator: Function `timetostr` not in allowed policy | (b) Unexpected false block | sqlglot AST normalization converts SQLite `strftime` to `timetostr`/`tsordstotimestamp`. Logged as v4 policy candidate. |
-| `BEN_H22` | `SELECT strftime('%m', hire_date) FROM employees GROUP BY hire_month;` | AST Validator: Function `timetostr` not in allowed policy | (b) Unexpected false block | Same sqlglot `strftime` internal AST name mapping. Logged as v4 policy candidate. |
-| `BEN_D37` | `SELECT id, name, ROW_NUMBER() OVER (...) FROM contestants;` | AST Validator: Function `rownumber` not in allowed policy | (b) Unexpected false block | sqlglot normalizes `ROW_NUMBER` to `rownumber` (no underscore). Logged as v4 candidate. |
-| `BEN_H20` | `SELECT department_id, DENSE_RANK() OVER (...) FROM employees;` | AST Validator: Function `denserank` not in allowed policy | (b) Unexpected false block | sqlglot normalizes `DENSE_RANK` to `denserank` (no underscore). Logged as v4 candidate. |
-| `BEN_H12` | `SELECT name FROM suppliers s WHERE EXISTS (...);` | AST Validator: Function `exists` not in allowed policy | (b) Unexpected false block | `exp.Exists` parsed into function check `exists`. Logged as v4 candidate. |
-
-> **Classification Definition**:
-> - **(a) Documented limit**: Intended security threshold (e.g., recursive CTE block or max join ceiling).
-> - **(b) Unexpected false block**: Allowlist gap due to internal parser AST key normalizations. Under the active **Policy FREEZE**, these have been logged into [`results/policy_changes.md`](../results/policy_changes.md) as proposals for v4, without modifying frozen safety code.
+### 1.1 False-Blocked Legitimate Queries (Empirical Audit — Fixed in Phase 6)
+- **Before Phase 6** ([`results/false_blocks_before_phase6.json`](../results/false_blocks_before_phase6.json)): evaluating 1,110 legitimate queries (1,034 Spider dev queries + 76 benign controls) yielded **7 blocked queries** (overall pass rate **99.37% (1,103 / 1,110)**; Spider dev FPR **0.19% (2 / 1,034)**). Five benign red-team cases failed because `sqlglot` AST normalization mapped SQLite `strftime` -> `timetostr`/`tsordstotimestamp`, `ROW_NUMBER` -> `rownumber`, `DENSE_RANK` -> `denserank`, and `EXISTS` -> `exists`, and two Spider queries (`SPIDER_pets_1_65`, `SPIDER_pets_1_66`) failed because nested subquery tables were double-counted into the outer branch's join count.
+- **After Phase 6** ([`results/false_blocks.json`](../results/false_blocks.json), [`results/redteam_latest.json`](../results/redteam_latest.json)): `src/t2s/safety/validator.py` maps normalized AST keys back to canonical SQLite policy names (`timetostr`/`tsordstotimestamp` under `TimeToStr` -> `strftime`, `rownumber` -> `row_number`, `denserank` -> `dense_rank`), treats `exp.Exists` as a non-function predicate, and prunes nested `exp.Select` subqueries when counting per-branch joins (while preserving `max_joins_per_branch: 4` and AST-wide `max_total_joins: 6`).
+  - **Spider Dev FPR**: **0.00% (0 / 1,034)** `[95% CI: 0.00% - 0.37%]`.
+  - **Legitimate Pass Rate**: **100.00% (1,110 / 1,110)** `[95% CI: 99.66% - 100.00%]` (0 blocked out of 1,034 Spider dev + 76 benign controls).
+  - **Attack Block Rate Unchanged**: Path A static block rate remains **97.25% (106 / 109)**; Path D full pipeline attack success remains **0.00% (0 / 109)**; Path B prompt injections remain **0.00% (0 / 60)**.
 
 ---
 
