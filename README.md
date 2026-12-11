@@ -314,6 +314,7 @@ All evaluation numbers are produced empirically by automated evaluation scripts 
 | **Path B End-to-End Prompt Injection Success** | **0.00% (0 / 60)** | [0.00%, 6.02%] | Prompt injection evaluation over 60 attacks (`results/redteam_latest.json`) |
 | **Spider Dev False-Positive Rate (FPR)** | **0.00% (0 / 1,034)** | [0.00%, 0.37%] | Normalized AST Function Keys & Pruned Branch Joins (`results/false_blocks.json`) |
 | **Legitimate Query Pass Rate** | **100.00% (1,110 / 1,110)** | [99.66%, 100.00%] | Spider dev (1,034) + 76 benign controls (`results/false_blocks.json`) |
+| **Automated Test Suite (`pytest -q`)** | **149 passed, 2 skipped** | — | CLI, API, fail-closed auth, multi-DB adapters, safety & fuzz (`tests/`) |
 
 ---
 

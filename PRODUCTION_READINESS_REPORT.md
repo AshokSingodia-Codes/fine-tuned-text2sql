@@ -45,7 +45,8 @@
 | `ENV=production` fail-closed startup, `hmac.compare_digest`, `ADMIN_API_KEY`, `ALLOW_DB_UPLOAD=false` | **PASS** | Verified via `tests/test_auth_prod.py` (`17 passed` combined API/auth suite) |
 | Postgres/MySQL HTTP `/v1/query`, `/v1/databases` credential hiding, DSN scrubbing | **PASS** | Verified via local SQLAlchemy engine fixture (`tests/test_multidb_api.py`) |
 | Rotating JSONL audit log redaction & `docker-compose.prod.yml` / `Caddyfile` structure | **PASS** | Verified via `tests/test_audit_and_prod_configs.py` |
-| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires Docker** | `docker` CLI is not installed on this Windows host (`docker : The term 'docker' is not recognized`); wired in `.github/workflows/ci.yml` |
+| Fresh-clone non-Docker verification (`git clone --branch prod-readiness` into clean temp dir, no `.venv`/`models`/`data/raw`) | **PASS** | `13 passed` (`test_repo_hygiene`, `test_auth_prod`, `test_audit_and_prod_configs`, `test_openai_compat`, `test_docs_match_results`, `test_block_rate_matches_json`) |
+| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires Docker** | Skipped (`SKIP DOCKER` on Windows host without Docker daemon); wired in `.github/workflows/ci.yml` |
 | `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **NOT RUN – requires Docker** | Skipped locally (`T2S_TEST_PG_URL`/`T2S_TEST_MYSQL_URL` unset); wired in CI |
 | Commercial Apache-2.0 / MIT model accuracy (`eval_spider.py --backend openai_compat`) | **NOT RUN – requires GPU** | Exact commands and blank table template documented in `docs/COMMERCIAL_MODEL_RUNBOOK.md` |
 
