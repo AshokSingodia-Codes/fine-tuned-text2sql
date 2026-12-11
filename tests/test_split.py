@@ -1,7 +1,7 @@
 """Test dataset splitting by database."""
 
-from src.t2s.data.spider_loader import SpiderExample
-from src.t2s.data.split import split_train_val_by_db
+from t2s.data.spider_loader import SpiderExample
+from t2s.data.split import split_train_val_by_db
 
 
 def test_split_by_db_no_overlap() -> None:

@@ -1,6 +1,6 @@
 """Test bootstrap confidence interval and McNemar test."""
 
-from src.t2s.eval.stats import bootstrap_confidence_interval, mcnemar_test
+from t2s.eval.stats import bootstrap_confidence_interval, mcnemar_test
 
 
 def test_bootstrap_confidence_interval() -> None:

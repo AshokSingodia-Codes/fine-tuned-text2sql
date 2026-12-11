@@ -3,4 +3,4 @@ set -e
 
 echo "Downloading Spider dataset..."
 mkdir -p data/raw
-python -m src.t2s.data.download
+python -m t2s.data.download

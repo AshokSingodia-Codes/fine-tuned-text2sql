@@ -40,18 +40,18 @@ serve:
 	@echo "  Starting API server (mock backend) on http://localhost:$(PORT)"
 	@echo "  Docs: http://localhost:$(PORT)/docs"
 	MODEL_BACKEND=mock DISABLE_AUTH=true \
-	uvicorn src.t2s.serving.app:app --host 0.0.0.0 --port $(PORT) --reload
+	uvicorn t2s.serving.app:app --host 0.0.0.0 --port $(PORT) --reload
 
 serve-local:
 	@echo "  Starting API server pointing at: $(DB_DIR)"
 	@echo "  Docs: http://localhost:$(PORT)/docs"
 	MODEL_BACKEND=$(BACKEND) DISABLE_AUTH=true DB_DIR=$(DB_DIR) \
-	uvicorn src.t2s.serving.app:app --host 0.0.0.0 --port $(PORT) --reload
+	uvicorn t2s.serving.app:app --host 0.0.0.0 --port $(PORT) --reload
 
 serve-model:
 	@echo "  Starting API server with GGUF model: $(MODEL)"
 	MODEL_BACKEND=llama_cpp MODEL_PATH=$(MODEL) DISABLE_AUTH=true DB_DIR=$(DB_DIR) \
-	uvicorn src.t2s.serving.app:app --host 0.0.0.0 --port $(PORT)
+	uvicorn t2s.serving.app:app --host 0.0.0.0 --port $(PORT)
 
 # ── Frontend ──────────────────────────────────────────────────────────────────
 react-dev:
@@ -84,7 +84,7 @@ data:
 	bash scripts/download_spider.sh
 
 build-data:
-	python -m src.t2s.data.build_dataset
+	python -m t2s.data.build_dataset
 
 baseline:
 	python scripts/run_baseline.py

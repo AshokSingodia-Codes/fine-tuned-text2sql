@@ -10,8 +10,8 @@ import sqlglot
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

@@ -1,7 +1,7 @@
 """Unit tests for SQL AST Validator and Policy Enforcement."""
 
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
 
 
 def test_validator_allowed_query():

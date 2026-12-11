@@ -41,8 +41,8 @@ class QueryResponse(BaseModel):
     row_count: int = 0
     truncated: bool = False
     retried: bool = False
-    consensus_score: str = Field(
-        default="1/1", description="Consensus voting agreement ratio (e.g. 4/5)"
+    consensus_score: Optional[str] = Field(
+        default=None, description="Consensus voting agreement ratio when consensus is enabled"
     )
     timings_ms: Dict[str, float] = Field(default_factory=dict)
     model_version: str = "Qwen2.5-Coder-3B-QLoRA"

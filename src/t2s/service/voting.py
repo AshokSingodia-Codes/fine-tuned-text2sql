@@ -17,9 +17,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.t2s.safety.executor import ExecutionResult, SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator, ValidationVerdict
+from t2s.gen.postprocess import extract_sql
+from t2s.safety.executor import ExecutionResult, SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator, ValidationVerdict
 
 
 def normalize_rows_for_voting(
@@ -101,9 +102,7 @@ class ConsensusVoter:
 
         # 1. Validate ALL N candidates before executing any
         for idx, raw_sql in enumerate(candidate_sqls):
-            clean_sql = raw_sql.strip()
-            if ";" in clean_sql:
-                clean_sql = clean_sql.split(";")[0] + ";"
+            clean_sql = extract_sql(raw_sql)
             verdict = self.validator.validate(clean_sql)
             evaluations.append(
                 CandidateEvaluation(

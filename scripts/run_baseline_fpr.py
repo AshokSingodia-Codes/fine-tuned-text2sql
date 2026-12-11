@@ -1,13 +1,11 @@
 """Compute baseline False-Positive Rate (FPR) on Spider dev gold queries."""
 
 import json
-import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.safety.validator import SQLValidator  # noqa: E402
+from t2s.safety.validator import SQLValidator  # noqa: E402
 
 
 def main():

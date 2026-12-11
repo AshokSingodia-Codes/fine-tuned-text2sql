@@ -30,8 +30,9 @@ def print_banner() -> None:
 
 
 def run_interactive_cli() -> None:
-    cli_script = PROJECT_ROOT / "scripts" / "query_cli.py"
-    subprocess.run([sys.executable, str(cli_script)])
+    from t2s.cli.main import main as cli_main
+
+    cli_main([])
 
 
 def run_web_interface() -> None:
@@ -44,7 +45,7 @@ def run_web_interface() -> None:
                 sys.executable,
                 "-m",
                 "uvicorn",
-                "src.t2s.serving.app:app",
+                "t2s.serving.app:app",
                 "--port",
                 "8000",
                 "--reload",
@@ -58,8 +59,9 @@ def run_sql_validator() -> None:
     print("\n  Enter a SQL statement to test against AST safety rules:")
     query = input("  SQL> ").strip()
     if query:
-        cli_script = PROJECT_ROOT / "scripts" / "query_cli.py"
-        subprocess.run([sys.executable, str(cli_script), "--validate", query])
+        from t2s.cli.main import main as cli_main
+
+        cli_main(["--validate", query])
     input("  Press Enter to return to menu...")
 
 

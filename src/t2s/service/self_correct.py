@@ -17,9 +17,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
-from src.t2s.safety.executor import ExecutionResult, SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator, ValidationVerdict
+from t2s.gen.postprocess import extract_sql
+from t2s.safety.executor import ExecutionResult, SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator, ValidationVerdict
 
 
 def categorize_db_error(error_msg: Optional[str]) -> str:
@@ -206,10 +207,7 @@ class SelfCorrectionRunner:
 
             # 5. Generate repair candidate
             new_sql_raw = generate_fn(repair_messages)
-            new_sql = new_sql_raw.strip() if new_sql_raw else ""
-            if ";" in new_sql:
-                new_sql = new_sql.split(";")[0] + ";"
-            current_sql = new_sql
+            current_sql = extract_sql(new_sql_raw) if new_sql_raw else ""
 
         # Reached after max retries exhausted with failure
         return SelfCorrectionResult(

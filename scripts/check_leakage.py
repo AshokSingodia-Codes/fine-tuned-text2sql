@@ -11,7 +11,7 @@ from typing import Set, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.t2s.data.spider_loader import load_spider_examples
+from t2s.data.spider_loader import load_spider_examples
 
 
 def check_leakage(

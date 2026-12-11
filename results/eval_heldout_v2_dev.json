@@ -1,10 +1,10 @@
 {
   "metadata": {
     "dataset": "heldout_v2_dev_cases.jsonl",
-    "commit_hash": "2fb1f36b01574f919f11c6ef17f57c31b5406591",
-    "policy_sha256": "682e3439354213f37b7645592a57b439a94f3d5073794fa86a349ca5761a8daa",
+    "commit_hash": "ffbe00a8fcef409ddfd59070d74cbf30727fd358",
+    "policy_sha256": "9938dd60c8a6a5e7c0847d8c746887b979814b324e949ad5f789b4e6545f9ffb",
     "seed": 42,
-    "timestamp": "2026-10-18T21:11:52Z",
+    "timestamp": "2026-12-11T12:25:55Z",
     "note": "Evaluated on demoted heldout_v2_dev split under frozen post-fix policy."
   },
   "validator_on_attacks": {

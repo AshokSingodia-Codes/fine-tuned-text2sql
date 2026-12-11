@@ -1,8 +1,8 @@
 """Unit tests for prompt template parity across training and evaluation."""
 
-from src.t2s.data.prompts import SYSTEM_PROMPT as DATA_SYS_PROMPT
-from src.t2s.data.prompts import build_prompt_messages as data_build_prompts
-from src.t2s.prompts import SYSTEM_PROMPT, build_prompt_messages
+from t2s.data.prompts import SYSTEM_PROMPT as DATA_SYS_PROMPT
+from t2s.data.prompts import build_prompt_messages as data_build_prompts
+from t2s.prompts import SYSTEM_PROMPT, build_prompt_messages
 
 
 def test_prompt_template_parity():

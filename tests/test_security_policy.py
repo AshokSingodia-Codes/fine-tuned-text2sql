@@ -1,7 +1,7 @@
 """Unit tests for config/security_policy.yaml rules and enforcement."""
 
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
 
 
 def test_policy_load_from_config():

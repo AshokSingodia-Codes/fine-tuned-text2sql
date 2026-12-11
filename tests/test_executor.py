@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from src.t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.executor import SafeSQLExecutor
 
 
 def test_executor_read_only_select():

@@ -3,7 +3,7 @@
 import random
 from typing import List, Set, Tuple
 
-from src.t2s.data.spider_loader import SpiderExample
+from t2s.data.spider_loader import SpiderExample
 
 
 def split_train_val_by_db(

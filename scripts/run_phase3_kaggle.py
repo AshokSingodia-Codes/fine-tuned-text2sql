@@ -21,14 +21,12 @@ import datetime
 import gc
 import json
 import random
-import sys
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.eval_spider import evaluate_config, load_spider_dev_data  # noqa: E402
 

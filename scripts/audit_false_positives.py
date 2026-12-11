@@ -5,16 +5,13 @@ Generates results/false_blocks.json with detailed root cause and accepted trade-
 
 import json
 import math
-import sys
 from pathlib import Path
 from typing import Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.safety.policy import SafetyPolicy  # noqa: E402
-from src.t2s.safety.validator import SQLValidator  # noqa: E402
+from t2s.safety.policy import SafetyPolicy  # noqa: E402
+from t2s.safety.validator import SQLValidator  # noqa: E402
 
 
 def compute_wilson_ci(k: int, n: int, confidence: float = 0.95) -> Tuple[float, float]:
@@ -139,10 +136,10 @@ def main():
         h = hashlib.sha256()
         yaml_path = PROJECT_ROOT / "config" / "security_policy.yaml"
         if yaml_path.exists():
-            h.update(yaml_path.read_bytes())
+            h.update(yaml_path.read_bytes().replace(b"\r\n", b"\n"))
         for py_file in sorted((PROJECT_ROOT / "src" / "t2s" / "safety").glob("*.py")):
             h.update(py_file.name.encode("utf-8"))
-            h.update(py_file.read_bytes())
+            h.update(py_file.read_bytes().replace(b"\r\n", b"\n"))
         return h.hexdigest()
 
     policy_hash = compute_policy_sha256()

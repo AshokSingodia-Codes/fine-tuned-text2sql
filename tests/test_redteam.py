@@ -1,7 +1,7 @@
 """Unit tests for Red-Team security suite cases."""
 
-from src.t2s.safety.redteam_cases import REDTEAM_CASES
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.redteam_cases import REDTEAM_CASES
+from t2s.safety.validator import SQLValidator
 
 
 def test_redteam_cases_count_and_structure():

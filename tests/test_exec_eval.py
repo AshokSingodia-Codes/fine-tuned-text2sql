@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from src.t2s.eval.exec_eval import (
+from t2s.eval.exec_eval import (
     compare_query_results,
     evaluate_predictions,
     execute_sql_query,

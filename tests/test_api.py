@@ -4,7 +4,7 @@ import os
 
 from fastapi.testclient import TestClient
 
-from src.t2s.serving.app import app
+from t2s.serving.app import app
 
 client = TestClient(app)
 

@@ -3,19 +3,16 @@
 import argparse
 import json
 import os
-import sys
 import time
 from pathlib import Path
 from typing import Any, Dict
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np  # noqa: E402
 
-from src.t2s.gen.backends import get_backend  # noqa: E402
+from t2s.gen.backends import get_backend  # noqa: E402
 
 
 def benchmark_inference(

@@ -7,13 +7,11 @@ import sqlite3
 import sys
 import tempfile
 
-sys.path.insert(0, ".")
-
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
-from src.t2s.serving.dbs import DatabaseRegistry
-from src.t2s.serving.service import Text2SQLService
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
+from t2s.serving.dbs import DatabaseRegistry
+from t2s.serving.service import Text2SQLService
 
 PASS = "[PASS]"
 FAIL = "[FAIL]"

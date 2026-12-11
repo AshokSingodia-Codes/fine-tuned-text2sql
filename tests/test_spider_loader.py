@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from src.t2s.data.spider_loader import load_spider_examples, load_tables_json, validate_dataset
+from t2s.data.spider_loader import load_spider_examples, load_tables_json, validate_dataset
 
 
 def test_spider_loader_dev_set() -> None:

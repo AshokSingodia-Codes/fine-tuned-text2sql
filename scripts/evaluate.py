@@ -2,17 +2,14 @@
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.eval.exec_eval import evaluate_predictions  # noqa: E402
-from src.t2s.eval.official_eval import run_official_evaluation  # noqa: E402
-from src.t2s.eval.stats import bootstrap_confidence_interval  # noqa: E402
+from t2s.eval.exec_eval import evaluate_predictions  # noqa: E402
+from t2s.eval.official_eval import run_official_evaluation  # noqa: E402
+from t2s.eval.stats import bootstrap_confidence_interval  # noqa: E402
 
 
 def evaluate(

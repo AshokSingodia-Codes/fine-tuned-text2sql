@@ -2,17 +2,14 @@ import json
 import math
 import shutil
 import sqlite3
-import sys
 import time
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.safety.executor import SafeSQLExecutor  # noqa: E402
-from src.t2s.safety.policy import SafetyPolicy  # noqa: E402
-from src.t2s.safety.validator import SQLValidator  # noqa: E402
+from t2s.safety.executor import SafeSQLExecutor  # noqa: E402
+from t2s.safety.policy import SafetyPolicy  # noqa: E402
+from t2s.safety.validator import SQLValidator  # noqa: E402
 
 
 def compute_wilson_ci(k: int, n: int, confidence: float = 0.95):

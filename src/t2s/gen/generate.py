@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List
 
-from src.t2s.gen.backends import BaseBackend, get_backend
+from t2s.gen.backends import BaseBackend, get_backend
 
 
 def clean_generated_sql(text: str) -> str:

@@ -1,11 +1,11 @@
 """Unit tests for error analysis, statistical comparisons, and generalization slicing."""
 
-from src.t2s.eval.error_analysis import (
+from t2s.eval.error_analysis import (
     categorize_error,
     compare_systems_diff,
     compute_generalization_slices,
 )
-from src.t2s.eval.stats import bootstrap_confidence_interval, mcnemar_test
+from t2s.eval.stats import bootstrap_confidence_interval, mcnemar_test
 
 
 def test_categorize_error_types():

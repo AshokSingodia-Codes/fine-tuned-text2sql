@@ -8,7 +8,7 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.tokens import TokenType
 
-from src.t2s.safety.policy import SafetyPolicy
+from t2s.safety.policy import SafetyPolicy
 
 
 @dataclass

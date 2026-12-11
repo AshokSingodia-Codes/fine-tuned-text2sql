@@ -2,23 +2,26 @@
 
 import time
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from src.t2s.data.prompts import build_prompt_messages
-from src.t2s.gen.backends import get_backend
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
-from src.t2s.service.self_correct import SelfCorrectionRunner
-from src.t2s.service.voting import ConsensusVoter
-from src.t2s.serving.dbs import DatabaseRegistry
+from t2s.data.prompts import build_prompt_messages
+from t2s.gen.backends import BackendLoadError, get_backend
+from t2s.gen.postprocess import extract_sql
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
+from t2s.service.self_correct import SelfCorrectionRunner, sanitize_attempt_status
+from t2s.service.voting import ConsensusVoter
+from t2s.serving.dbs import DatabaseRegistry
 
 
 class Text2SQLService:
+    """Orchestrates schema extraction, LLM inference, safety validation, and execution."""
+
     def __init__(
         self,
-        backend_name: str = "mock",
-        model_path: str = "models/qlora_adapter",
+        backend_name: str = "auto",
+        model_path: Optional[str] = None,
         db_base_dir: str = "data/raw/spider/database",
     ) -> None:
         self.db_registry = DatabaseRegistry(db_base_dir=db_base_dir)
@@ -40,10 +43,20 @@ class Text2SQLService:
             total_budget_seconds=15.0,
             max_concurrent=4,
         )
+        self.backend_name = backend_name
+        self.is_mock = backend_name == "mock"
         try:
-            self.backend = get_backend(backend_name, model_name=model_path, model_path=model_path)
-        except Exception:
-            self.backend = get_backend("mock")
+            self.backend = get_backend(
+                backend_name,
+                model_name=model_path or "Qwen/Qwen2.5-Coder-3B-Instruct",
+                model_path=model_path,
+            )
+        except BackendLoadError:
+            raise
+        except Exception as exc:
+            raise BackendLoadError(
+                f"Failed to initialize inference backend '{backend_name}': {exc}"
+            ) from exc
 
     def process_query(
         self,
@@ -53,6 +66,7 @@ class Text2SQLService:
         enable_consensus: bool = False,
         n_samples: int = 5,
     ) -> Dict[str, Any]:
+        """Translate a natural language question to SQL, validate, and execute read-only."""
         if enable_consensus and n_samples > 1:
             return self.process_query_consensus(
                 db_id=db_id,
@@ -71,7 +85,7 @@ class Text2SQLService:
         schema_ddl = self.db_registry.get_schema_ddl(db_id, include_sample_rows=include_sample_rows)
         timings["schema_fetch_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
 
-        # 2. Build prompt
+        # 2. Build prompt (keeps SYSTEM_PROMPT and build_prompt_messages unchanged)
         prompt_msgs = build_prompt_messages(schema_ddl, question)
 
         # 3. Model inference
@@ -80,11 +94,12 @@ class Text2SQLService:
         timings["inference_ms"] = round((time.perf_counter() - t1) * 1000.0, 2)
 
         raw_sql = gen_output.get("text", "") if isinstance(gen_output, dict) else str(gen_output)
-        clean_sql = raw_sql.strip()
-        if ";" in clean_sql:
-            clean_sql = clean_sql.split(";")[0] + ";"
+        clean_sql = extract_sql(raw_sql)
 
-        db_path = str(self.db_registry.get_db_path(db_id))
+        db_path_obj = self.db_registry.get_db_path(db_id)
+        if not db_path_obj:
+            raise FileNotFoundError(f"Database '{db_id}' not found")
+        db_path = str(db_path_obj)
 
         def generate_repair(msgs: List[Dict[str, str]]) -> str:
             res = self.backend.generate([msgs])[0]
@@ -119,7 +134,7 @@ class Text2SQLService:
                 "row_count": 0,
                 "truncated": False,
                 "retried": corr_res.retried,
-                "consensus_score": "1/1",
+                "consensus_score": None,
                 "timings_ms": timings,
                 "model_version": "Qwen2.5-Coder-3B-QLoRA",
             }
@@ -143,7 +158,7 @@ class Text2SQLService:
             "row_count": row_count,
             "truncated": truncated,
             "retried": corr_res.retried,
-            "consensus_score": "1/1",
+            "consensus_score": None,
             "timings_ms": timings,
             "model_version": "Qwen2.5-Coder-3B-QLoRA",
         }
@@ -171,12 +186,15 @@ class Text2SQLService:
         gen_outputs = self.backend.generate(prompt_list)
         timings["inference_ms"] = round((time.perf_counter() - t1) * 1000.0, 2)
 
-        db_path = str(self.db_registry.get_db_path(db_id))
+        db_path_obj = self.db_registry.get_db_path(db_id)
+        if not db_path_obj:
+            raise FileNotFoundError(f"Database '{db_id}' not found")
+        db_path = str(db_path_obj)
 
         candidate_sqls = []
         for out in gen_outputs:
             raw_sql = out.get("text", "") if isinstance(out, dict) else str(out)
-            candidate_sqls.append(raw_sql)
+            candidate_sqls.append(extract_sql(raw_sql))
 
         t_vote = time.perf_counter()
         vote_res = self.consensus_voter.select_best_candidate(
@@ -189,17 +207,6 @@ class Text2SQLService:
         client_attempts = []
         for c in vote_res.candidates:
             err = c.exec_res.error if c.exec_res and not c.exec_res.success else None
-            status = (
-                "blocked_by_policy"
-                if not c.verdict.allowed
-                else (
-                    "ok"
-                    if c.exec_res and c.exec_res.success
-                    else f"exec_error:{c.exec_res.error[:30] if c.exec_res else 'failed'}"
-                )
-            )
-            from src.t2s.service.self_correct import sanitize_attempt_status
-
             status = sanitize_attempt_status(
                 c.verdict.allowed, bool(c.exec_res and c.exec_res.success), err
             )

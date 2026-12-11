@@ -10,10 +10,12 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, Up
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from src.t2s.config import AppConfig
-from src.t2s.serving.audit import default_audit_logger
-from src.t2s.serving.auth import verify_api_key
-from src.t2s.serving.metrics import (
+from t2s.config import AppConfig
+from t2s.db.resolve import SUPPORTED_SQLITE_EXTENSIONS
+from t2s.gen.model_resolver import DEFAULT_GGUF_FILENAME, DEFAULT_HF_REPO_ID, resolve_model_path
+from t2s.serving.audit import default_audit_logger
+from t2s.serving.auth import verify_api_key
+from t2s.serving.metrics import (
     BLOCKED_COUNT,
     LATENCY_HISTOGRAM,
     QUEUE_DEPTH,
@@ -21,8 +23,8 @@ from src.t2s.serving.metrics import (
     RETRY_COUNT,
     get_prometheus_metrics,
 )
-from src.t2s.serving.ratelimit import default_rate_limiter
-from src.t2s.serving.schemas import (
+from t2s.serving.ratelimit import default_rate_limiter
+from t2s.serving.schemas import (
     FeedbackRequest,
     ModelInfoResponse,
     QueryRequest,
@@ -30,7 +32,7 @@ from src.t2s.serving.schemas import (
     ValidateRequest,
     ValidateResponse,
 )
-from src.t2s.serving.service import Text2SQLService
+from t2s.serving.service import Text2SQLService
 
 app_cfg = AppConfig.load()
 serving_cfg = app_cfg.serving
@@ -63,27 +65,28 @@ async def security_headers_middleware(request: Request, call_next):
     return response
 
 
-backend_name = os.getenv("MODEL_BACKEND", "mock")
-model_path = os.getenv("MODEL_PATH", "models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf")
+backend_name = os.getenv("MODEL_BACKEND", "auto")
+model_path_env = os.getenv("T2S_MODEL_PATH") or os.getenv("MODEL_PATH")
 
-# DB_DIR: point the server at a directory of .sqlite files (local use)
-# e.g. DB_DIR=/home/user/my_databases uvicorn src.t2s.serving.app:app ...
+# DB_DIR: point the server at a directory of SQLite files (local use)
+# e.g. DB_DIR=/home/user/my_databases uvicorn t2s.serving.app:app ...
 db_dir = os.getenv("DB_DIR", "data/raw/spider/database")
 
-# HF Space support: download GGUF from HF Hub if specified via env
+# HF Space / auto-download support: download GGUF from HF Hub if specified via env
 hf_repo = os.getenv("HF_REPO_ID")
-gguf_file = os.getenv("GGUF_FILENAME")
-if hf_repo and gguf_file and not Path(model_path).exists():
+gguf_file = os.getenv("GGUF_FILENAME", DEFAULT_GGUF_FILENAME)
+if backend_name != "mock" and hf_repo and resolve_model_path(cli_model=model_path_env) is None:
     try:
-        from huggingface_hub import hf_hub_download
+        from t2s.gen.model_resolver import download_model
 
-        print(f"Downloading {gguf_file} from {hf_repo}...")
-        downloaded = hf_hub_download(repo_id=hf_repo, filename=gguf_file)
-        model_path = downloaded
+        downloaded = download_model(repo_id=hf_repo or DEFAULT_HF_REPO_ID, filename=gguf_file)
+        model_path_env = str(downloaded)
     except Exception as e:
         print(f"Warning: Failed to download GGUF from Hugging Face Hub: {e}")
 
-service = Text2SQLService(backend_name=backend_name, model_path=model_path, db_base_dir=db_dir)
+service = Text2SQLService(backend_name=backend_name, model_path=model_path_env, db_base_dir=db_dir)
+if service.is_mock:
+    print("MOCK MODE: SQL is fake, not from the model")
 print(f"[startup] backend={backend_name}  db_dir={db_dir}")
 
 # Concurrency semaphore & bounded queue control
@@ -222,8 +225,9 @@ async def upload_database(file: UploadFile = File(...)) -> Dict[str, Any]:
     """
     max_bytes = 50 * 1024 * 1024  # 50 MB
     fname = file.filename or ""
-    if not (fname.endswith(".sqlite") or fname.endswith(".db")):
-        raise HTTPException(status_code=400, detail="Only .sqlite or .db files are accepted.")
+    if not fname.lower().endswith(SUPPORTED_SQLITE_EXTENSIONS):
+        exts = ", ".join(SUPPORTED_SQLITE_EXTENSIONS)
+        raise HTTPException(status_code=400, detail=f"Only SQLite files ({exts}) are accepted.")
 
     # Sanitise db_id from filename
     import re

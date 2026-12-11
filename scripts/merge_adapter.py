@@ -4,15 +4,12 @@ Saves merged model to models/merged_model/.
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.train.merge import merge_adapter_to_base  # noqa: E402
+from t2s.train.merge import merge_adapter_to_base  # noqa: E402
 
 
 def main() -> None:

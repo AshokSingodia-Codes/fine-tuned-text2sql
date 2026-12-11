@@ -36,7 +36,7 @@ services:
       - PORT=8000
       - MODEL_BACKEND=mock
       - DISABLE_AUTH=true
-    command: ["uvicorn", "src.t2s.serving.app:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    command: ["uvicorn", "t2s.serving.app:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 
   dev-frontend:
     profiles: ["dev"]

@@ -25,12 +25,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir huggingface_hub
 
 # Copy application code
+COPY pyproject.toml .
 COPY src/ src/
 COPY configs/ configs/
 COPY config/ config/
 COPY db/ db/
 COPY NOTICE .
 COPY README.md .
+
+RUN pip install --no-cache-dir --no-deps -e .
 
 # Copy compiled frontend into directory served by FastAPI
 COPY --from=frontend-builder /build/dist frontend/dist
@@ -49,4 +52,4 @@ ENV MODEL_BACKEND=mock
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD curl -f http://localhost:7860/health || exit 1
 
-CMD ["sh", "-c", "uvicorn src.t2s.serving.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn t2s.serving.app:app --host 0.0.0.0 --port ${PORT:-7860}"]

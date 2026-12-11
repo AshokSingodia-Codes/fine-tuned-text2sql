@@ -9,7 +9,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from src.t2s.serving.app import app
+from t2s.serving.app import app
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def test_real_model_inference():
     """Marker test for local execution when real model is enabled."""
     if not os.path.exists("models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"):
         pytest.skip("GGUF model not found locally")
-    from src.t2s.gen.backends import LlamaCppBackend
+    from t2s.gen.backends import LlamaCppBackend
 
     b = LlamaCppBackend("models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf", n_gpu_layers=0)
     out = b.generate([[{"role": "user", "content": "SELECT 1;"}]])

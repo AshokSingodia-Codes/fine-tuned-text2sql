@@ -25,10 +25,8 @@ import psutil
 from fastapi.testclient import TestClient
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.serving.app import app  # noqa: E402
+from t2s.serving.app import app  # noqa: E402
 
 
 def compute_policy_sha256() -> str:

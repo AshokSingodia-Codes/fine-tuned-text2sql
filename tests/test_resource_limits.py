@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.validator import SQLValidator
 
 
 @pytest.fixture

@@ -14,27 +14,24 @@ import os
 import shutil
 import sqlite3
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.safety.executor import SafeSQLExecutor  # noqa: E402
-from src.t2s.safety.policy import SafetyPolicy  # noqa: E402
-from src.t2s.safety.validator import SQLValidator  # noqa: E402
+from t2s.safety.executor import SafeSQLExecutor  # noqa: E402
+from t2s.safety.policy import SafetyPolicy  # noqa: E402
+from t2s.safety.validator import SQLValidator  # noqa: E402
 
 
 def compute_policy_sha256() -> str:
     h = hashlib.sha256()
     yaml_path = PROJECT_ROOT / "config" / "security_policy.yaml"
     if yaml_path.exists():
-        h.update(yaml_path.read_bytes())
+        h.update(yaml_path.read_bytes().replace(b"\r\n", b"\n"))
     for py_file in sorted((PROJECT_ROOT / "src" / "t2s" / "safety").glob("*.py")):
         h.update(py_file.name.encode("utf-8"))
-        h.update(py_file.read_bytes())
+        h.update(py_file.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 
 

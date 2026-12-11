@@ -4,9 +4,9 @@ from typing import Set
 import hypothesis.strategies as st
 from hypothesis import given, settings
 
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
 
 
 def test_executed_sql_matches_rewritten_canonical_invariant():

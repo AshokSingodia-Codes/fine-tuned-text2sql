@@ -2,21 +2,18 @@
 
 import argparse
 import json
-import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.data.prompts import build_prompt_messages  # noqa: E402
-from src.t2s.eval.exec_eval import evaluate_predictions  # noqa: E402
-from src.t2s.eval.official_eval import run_official_evaluation  # noqa: E402
-from src.t2s.eval.stats import bootstrap_confidence_interval  # noqa: E402
-from src.t2s.gen.backends import BaseBackend, get_backend  # noqa: E402
-from src.t2s.gen.generate import clean_generated_sql  # noqa: E402
+from t2s.data.prompts import build_prompt_messages  # noqa: E402
+from t2s.eval.exec_eval import evaluate_predictions  # noqa: E402
+from t2s.eval.official_eval import run_official_evaluation  # noqa: E402
+from t2s.eval.stats import bootstrap_confidence_interval  # noqa: E402
+from t2s.gen.backends import BaseBackend, get_backend  # noqa: E402
+from t2s.gen.generate import clean_generated_sql  # noqa: E402
 
 
 def get_few_shot_examples(train_jsonl_path: str, n_shots: int = 3) -> List[Dict[str, str]]:

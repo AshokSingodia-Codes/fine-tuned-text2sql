@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from src.t2s.config import AppConfig
-from src.t2s.data.prompts import build_prompt_completion_entry
-from src.t2s.data.schema import get_sqlite_schema_ddl
-from src.t2s.data.spider_loader import SpiderExample, load_spider_examples
-from src.t2s.data.split import split_train_val_by_db
+from t2s.config import AppConfig
+from t2s.data.prompts import build_prompt_completion_entry
+from t2s.data.schema import get_sqlite_schema_ddl
+from t2s.data.spider_loader import SpiderExample, load_spider_examples
+from t2s.data.split import split_train_val_by_db
 
 
 def get_tokenizer(model_name: str) -> Any:

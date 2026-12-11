@@ -8,7 +8,7 @@ from typing import Any, List, Optional, Tuple
 
 import sqlglot
 
-from src.t2s.safety.policy import SafetyPolicy
+from t2s.safety.policy import SafetyPolicy
 
 
 @dataclass

@@ -4,10 +4,10 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.validator import SQLValidator
-from src.t2s.service.self_correct import SelfCorrectionRunner
-from src.t2s.service.voting import ConsensusVoter
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.validator import SQLValidator
+from t2s.service.self_correct import SelfCorrectionRunner
+from t2s.service.voting import ConsensusVoter
 
 
 def test_self_correction_scored_sql_is_repaired():

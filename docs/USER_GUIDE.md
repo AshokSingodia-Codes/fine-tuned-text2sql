@@ -74,7 +74,7 @@ pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-c
 
 ### Step 3: Launch Serving Backend
 ```bash
-python -m uvicorn src.t2s.serving.app:app --host 127.0.0.1 --port 8000
+python -m uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 ```
 Open **[http://localhost:8000](http://localhost:8000)** in your browser. The pre-built React interface will load automatically!
 
@@ -212,7 +212,7 @@ docker run -p 7860:7860 -e MODEL_BACKEND=mock fine-tuned-text2sql:latest
    - **Hardware**: Free CPU (2 vCPU, 16 GB RAM).
 2. Set Environment Variables in Space Settings:
    - `MODEL_BACKEND`: `llama_cpp`
-   - `HF_REPO_ID`: `AshokSingodia-Codes/fine-tuned-text2sql`
+   - `HF_REPO_ID`: `Ashoksainibadu/fine-tuned-text2sql`
    - `GGUF_FILENAME`: `Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf`
    - `PORT`: `7860`
 3. Push the repository to the Space Git remote.

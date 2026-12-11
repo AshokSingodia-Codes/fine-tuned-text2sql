@@ -21,12 +21,10 @@ import psutil
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.data.prompts import build_prompt_messages  # noqa: E402
-from src.t2s.data.schema import get_sqlite_schema_ddl  # noqa: E402
-from src.t2s.gen.backends import (  # noqa: E402
+from t2s.data.prompts import build_prompt_messages  # noqa: E402
+from t2s.data.schema import get_sqlite_schema_ddl  # noqa: E402
+from t2s.gen.backends import (  # noqa: E402
     LlamaCppBackend,
     MockBackend,
     OpenAICompatBackend,
@@ -91,6 +89,12 @@ def main() -> None:
     parser.add_argument("--output-dir", type=str, default="results", help="Output directory")
 
     args = parser.parse_args()
+    if args.backend == "mock" and (args.limit is None or args.limit > 20):
+        print(
+            "ERROR: Full latency benchmark runs (no --limit or --limit > 20) with mock backend are strictly prohibited.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     random.seed(args.seed)
 
     dev_json_path = Path("data/raw/spider/dev.json")

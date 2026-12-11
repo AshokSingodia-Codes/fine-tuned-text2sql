@@ -1,5 +1,6 @@
 """Pytest configuration and shared fixtures."""
 
+import os
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -7,7 +8,10 @@ from typing import Generator
 
 import pytest
 
-from src.t2s.config import AppConfig
+# Tests run with explicit mock backend unless real_model test overrides it.
+os.environ.setdefault("MODEL_BACKEND", "mock")
+
+from t2s.config import AppConfig
 
 
 @pytest.fixture

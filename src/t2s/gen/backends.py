@@ -6,6 +6,13 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+from t2s.gen.model_resolver import (
+    BackendLoadError,
+    ensure_llama_cpp_available,
+    get_model_download_hint,
+    resolve_model_path,
+)
+
 
 class BaseBackend(ABC):
     @abstractmethod
@@ -130,19 +137,36 @@ class OpenAICompatBackend(BaseBackend):
 class LlamaCppBackend(BaseBackend):
     def __init__(
         self,
-        model_path: str,
+        model_path: Optional[str] = None,
         n_gpu_layers: int = -1,
         n_ctx: int = 2048,
         max_tokens: int = 256,
     ) -> None:
+        ensure_llama_cpp_available()
+        resolved = resolve_model_path(cli_model=model_path)
+        if resolved is None:
+            raise BackendLoadError(
+                "GGUF model file not found.\n"
+                f"Download it (~1.9 GB) with:\n  {get_model_download_hint()}"
+            )
+
         from llama_cpp import Llama
 
-        self.llm = Llama(
-            model_path=model_path,
-            n_gpu_layers=n_gpu_layers,
-            n_ctx=n_ctx,
-            verbose=False,
-        )
+        try:
+            self.llm = Llama(
+                model_path=str(resolved),
+                n_gpu_layers=n_gpu_layers,
+                n_ctx=n_ctx,
+                verbose=False,
+            )
+        except Exception as exc:
+            raise BackendLoadError(
+                f"Failed to load GGUF model '{resolved}': {exc}\n"
+                "Verify the file is not corrupt and that your system has at least 4 GB free RAM."
+            ) from exc
+
+        self.model_path = str(resolved)
+        self.n_ctx = n_ctx
         self.max_tokens = max_tokens
 
     def generate(self, prompts: List[List[Dict[str, str]]]) -> List[Dict[str, Any]]:
@@ -177,7 +201,20 @@ def get_backend(backend_type: str, **kwargs: Any) -> BaseBackend:
         )
     elif backend_type == "llama_cpp":
         return LlamaCppBackend(
-            model_path=kwargs.get("model_path", "models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"),
+            model_path=kwargs.get("model_path"),
+            max_tokens=kwargs.get("max_tokens", 256),
+            n_gpu_layers=kwargs.get("n_gpu_layers", -1),
+        )
+    elif backend_type == "auto":
+        resolved = resolve_model_path(cli_model=kwargs.get("model_path"))
+        if resolved is None:
+            raise BackendLoadError(
+                "No local GGUF model found for auto backend.\n"
+                f"Download the GGUF model (~1.9 GB) with:\n  {get_model_download_hint()}\n"
+                "Or pass --mock / MODEL_BACKEND=mock explicitly for fake placeholder output."
+            )
+        return LlamaCppBackend(
+            model_path=str(resolved),
             max_tokens=kwargs.get("max_tokens", 256),
             n_gpu_layers=kwargs.get("n_gpu_layers", -1),
         )

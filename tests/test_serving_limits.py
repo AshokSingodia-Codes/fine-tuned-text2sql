@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from src.t2s.serving.app import app
+from t2s.serving.app import app
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ def test_valid_query_processing(client):
 
 
 def test_blocked_query_returns_sanitized_response(client, monkeypatch):
-    from src.t2s.serving.app import service
+    from t2s.serving.app import service
 
     monkeypatch.setattr(
         service.backend,

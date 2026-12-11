@@ -16,11 +16,11 @@ from typing import Dict, List
 
 import pytest
 
-from src.t2s.safety.executor import SafeSQLExecutor
-from src.t2s.safety.policy import SafetyPolicy
-from src.t2s.safety.validator import SQLValidator
-from src.t2s.service.self_correct import SelfCorrectionRunner, sanitize_attempt_status
-from src.t2s.service.voting import ConsensusVoter
+from t2s.safety.executor import SafeSQLExecutor
+from t2s.safety.policy import SafetyPolicy
+from t2s.safety.validator import SQLValidator
+from t2s.service.self_correct import SelfCorrectionRunner, sanitize_attempt_status
+from t2s.service.voting import ConsensusVoter
 
 
 @pytest.fixture

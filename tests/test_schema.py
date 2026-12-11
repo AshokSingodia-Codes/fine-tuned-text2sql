@@ -1,6 +1,6 @@
 """Test schema serialization."""
 
-from src.t2s.data.schema import get_sqlite_schema_ddl
+from t2s.data.schema import get_sqlite_schema_ddl
 
 
 def test_schema_ddl_rendering(fixture_db_path: str) -> None:

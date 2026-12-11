@@ -24,23 +24,21 @@ from typing import Any, Dict, List, Optional
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.t2s.data.schema import get_sqlite_schema_ddl  # noqa: E402
-from src.t2s.eval.exec_eval import compare_query_results, execute_sql_query  # noqa: E402
-from src.t2s.gen.backends import (  # noqa: E402
+from t2s.data.schema import get_sqlite_schema_ddl  # noqa: E402
+from t2s.eval.exec_eval import compare_query_results, execute_sql_query  # noqa: E402
+from t2s.gen.backends import (  # noqa: E402
     LlamaCppBackend,
     MockBackend,
     OpenAICompatBackend,
     TransformersBackend,
 )
-from src.t2s.prompts import build_prompt_messages  # noqa: E402
-from src.t2s.safety.executor import SafeSQLExecutor  # noqa: E402
-from src.t2s.safety.policy import SafetyPolicy  # noqa: E402
-from src.t2s.safety.validator import SQLValidator  # noqa: E402
-from src.t2s.service.self_correct import SelfCorrectionRunner  # noqa: E402
-from src.t2s.service.voting import ConsensusVoter  # noqa: E402
+from t2s.prompts import build_prompt_messages  # noqa: E402
+from t2s.safety.executor import SafeSQLExecutor  # noqa: E402
+from t2s.safety.policy import SafetyPolicy  # noqa: E402
+from t2s.safety.validator import SQLValidator  # noqa: E402
+from t2s.service.self_correct import SelfCorrectionRunner  # noqa: E402
+from t2s.service.voting import ConsensusVoter  # noqa: E402
 
 
 def get_git_commit_hash() -> str:
@@ -524,6 +522,14 @@ def main() -> None:
     parser.add_argument("--output-dir", type=str, default="results", help="Output directory")
 
     args = parser.parse_args()
+
+    # Mock Backend Guard Checks (run before loading dataset/running configs)
+    if args.backend == "mock" and (args.limit is None or args.limit > 20):
+        print(
+            "ERROR: Full evaluation runs (no --limit or --limit > 20) with mock backend are strictly prohibited.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     random.seed(args.seed)
 

@@ -1,6 +1,6 @@
 """Test configuration loading."""
 
-from src.t2s.config import AppConfig
+from t2s.config import AppConfig
 
 
 def test_config_defaults(sample_config: AppConfig) -> None:
