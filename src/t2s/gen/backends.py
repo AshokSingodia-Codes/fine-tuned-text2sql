@@ -1,5 +1,7 @@
 """Generation backends interface and implementations."""
 
+import logging
+import os
 import time
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
@@ -12,6 +14,19 @@ from t2s.gen.model_resolver import (
     get_model_download_hint,
     resolve_model_path,
 )
+
+logger = logging.getLogger(__name__)
+
+
+class UpstreamServiceError(RuntimeError):
+    """Raised when an external OpenAI-compatible LLM server is unreachable or fails."""
+
+
+def redact_secret(text: str, secret: Optional[str]) -> str:
+    """Scrub a secret token from error or log strings."""
+    if not text or not secret:
+        return text
+    return text.replace(secret, "[REDACTED]")
 
 
 class BaseBackend(ABC):
@@ -95,20 +110,53 @@ class TransformersBackend(BaseBackend):
 
 
 class OpenAICompatBackend(BaseBackend):
+    """OpenAI-compatible HTTP generation backend (vLLM / llama-server)."""
+
     def __init__(
         self,
-        api_base: str = "http://localhost:8000/v1",
-        api_key: str = "token",
-        model: str = "default",
+        api_base: Optional[str] = None,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
         max_tokens: int = 256,
+        timeout: Optional[float] = None,
+        max_retries: int = 2,
+        backoff_base: float = 0.25,
     ) -> None:
-        self.api_base = api_base.rstrip("/")
-        self.api_key = api_key
-        self.model = model
+        raw_base = api_base or os.getenv("OPENAI_API_BASE") or "http://localhost:8001/v1"
+        self.api_base = raw_base.rstrip("/")
+        self.api_key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
+        self.model = model or os.getenv("OPENAI_MODEL") or "default"
         self.max_tokens = max_tokens
+        self.timeout = (
+            float(timeout) if timeout is not None else float(os.getenv("OPENAI_TIMEOUT", "30.0"))
+        )
+        self.max_retries = max(0, int(max_retries))
+        self.backoff_base = float(backoff_base)
+
+    def _headers(self) -> Dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    def health_check(self, timeout: float = 3.0) -> bool:
+        """Probe GET {api_base}/models to verify upstream LLM server readiness."""
+        try:
+            resp = requests.get(
+                f"{self.api_base}/models",
+                headers=self._headers(),
+                timeout=timeout,
+            )
+            return resp.status_code == 200
+        except requests.RequestException as exc:
+            logger.warning(
+                "Upstream OpenAI-compatible health check failed: %s",
+                redact_secret(str(exc), self.api_key),
+            )
+            return False
 
     def generate(self, prompts: List[List[Dict[str, str]]]) -> List[Dict[str, Any]]:
-        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        headers = self._headers()
         results = []
         for prompt_msgs in prompts:
             payload = {
@@ -117,15 +165,40 @@ class OpenAICompatBackend(BaseBackend):
                 "temperature": 0.0,
                 "max_tokens": self.max_tokens,
             }
+            last_exc: Optional[Exception] = None
+            data: Optional[Dict[str, Any]] = None
             start = time.perf_counter()
-            response = requests.post(
-                f"{self.api_base}/chat/completions",
-                json=payload,
-                headers=headers,
-                timeout=60,
-            )
-            response.raise_for_status()
-            data = response.json()
+
+            for attempt in range(self.max_retries + 1):
+                try:
+                    response = requests.post(
+                        f"{self.api_base}/chat/completions",
+                        json=payload,
+                        headers=headers,
+                        timeout=self.timeout,
+                    )
+                    if response.status_code in (429, 502, 503, 504):
+                        raise UpstreamServiceError(f"Upstream LLM HTTP {response.status_code}")
+                    response.raise_for_status()
+                    data = response.json()
+                    break
+                except (requests.RequestException, UpstreamServiceError, ValueError) as exc:
+                    last_exc = exc
+                    safe_msg = redact_secret(str(exc), self.api_key)
+                    if attempt < self.max_retries:
+                        logger.warning(
+                            "OpenAI-compatible request attempt %d/%d failed (%s); retrying",
+                            attempt + 1,
+                            self.max_retries + 1,
+                            safe_msg,
+                        )
+                        time.sleep(self.backoff_base * (2**attempt))
+                    else:
+                        raise UpstreamServiceError(
+                            f"Upstream LLM service unavailable at {self.api_base}: {safe_msg}"
+                        ) from exc
+
+            assert data is not None, f"Unexpected empty response: {last_exc}"
             latency = (time.perf_counter() - start) * 1000.0
             text = data["choices"][0]["message"]["content"]
             usage = data.get("usage", {})
@@ -196,8 +269,12 @@ def get_backend(backend_type: str, **kwargs: Any) -> BaseBackend:
         )
     elif backend_type == "openai_compat":
         return OpenAICompatBackend(
-            api_base=kwargs.get("api_base", "http://localhost:8000/v1"),
-            model=kwargs.get("model", "default"),
+            api_base=kwargs.get("api_base"),
+            api_key=kwargs.get("api_key"),
+            model=kwargs.get("model"),
+            max_tokens=kwargs.get("max_tokens", 256),
+            timeout=kwargs.get("timeout"),
+            max_retries=kwargs.get("max_retries", 2),
         )
     elif backend_type == "llama_cpp":
         return LlamaCppBackend(

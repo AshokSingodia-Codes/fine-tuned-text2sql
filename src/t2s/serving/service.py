@@ -1,5 +1,6 @@
 """Service orchestration for text-to-SQL query processing with Consensus Voting and Self-Correction."""
 
+import os
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -9,7 +10,12 @@ from t2s.db.adapters.base import DatabaseAdapter
 from t2s.db.adapters.sql_transpile import transpile_sqlite_to_dialect, validate_sql_for_dialect
 from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
 from t2s.db.pruning import DEFAULT_SCHEMA_TOKEN_BUDGET, estimate_tokens
-from t2s.gen.backends import BackendLoadError, get_backend
+from t2s.gen.backends import (
+    BackendLoadError,
+    OpenAICompatBackend,
+    get_backend,
+    redact_secret,
+)
 from t2s.gen.postprocess import extract_sql
 from t2s.safety.executor import SafeSQLExecutor
 from t2s.safety.policy import SafetyPolicy
@@ -50,17 +56,31 @@ class Text2SQLService:
         self.backend_name = backend_name
         self.is_mock = backend_name == "mock"
         try:
-            self.backend = get_backend(
-                backend_name,
-                model_name=model_path or "Qwen/Qwen2.5-Coder-3B-Instruct",
-                model_path=model_path,
-            )
+            backend_kwargs: Dict[str, Any] = {
+                "model_name": model_path or "Qwen/Qwen2.5-Coder-3B-Instruct",
+                "model_path": model_path,
+            }
+            if backend_name == "openai_compat":
+                backend_kwargs["api_base"] = os.getenv(
+                    "OPENAI_API_BASE", "http://localhost:8001/v1"
+                )
+                backend_kwargs["model"] = os.getenv("OPENAI_MODEL", model_path or "default")
+                backend_kwargs["api_key"] = os.getenv("OPENAI_API_KEY", "")
+                backend_kwargs["timeout"] = float(os.getenv("OPENAI_TIMEOUT", "30.0"))
+            self.backend = get_backend(backend_name, **backend_kwargs)
         except BackendLoadError:
             raise
         except Exception as exc:
+            safe_err = redact_secret(str(exc), os.getenv("OPENAI_API_KEY", ""))
             raise BackendLoadError(
-                f"Failed to initialize inference backend '{backend_name}': {exc}"
+                f"Failed to initialize inference backend '{backend_name}': {safe_err}"
             ) from exc
+
+    def is_upstream_ready(self) -> bool:
+        """Return True if the active backend (or upstream openai_compat server) is ready."""
+        if isinstance(self.backend, OpenAICompatBackend):
+            return self.backend.health_check()
+        return self.backend is not None
 
     def process_query(
         self,

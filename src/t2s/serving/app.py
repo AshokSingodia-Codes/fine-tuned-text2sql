@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from t2s.config import AppConfig
 from t2s.db.resolve import SUPPORTED_SQLITE_EXTENSIONS
+from t2s.gen.backends import UpstreamServiceError
 from t2s.gen.model_resolver import DEFAULT_GGUF_FILENAME, DEFAULT_HF_REPO_ID, resolve_model_path
 from t2s.serving.audit import default_audit_logger
 from t2s.serving.auth import verify_api_key
@@ -125,11 +126,15 @@ def health_check() -> Dict[str, str]:
 
 @app.get("/ready", tags=["System"])
 def readiness_check() -> Dict[str, Any]:
-    is_ready = service is not None and getattr(service, "backend", None) is not None
+    is_ready = (
+        service is not None
+        and getattr(service, "backend", None) is not None
+        and service.is_upstream_ready()
+    )
     if not is_ready:
         raise HTTPException(
             status_code=503,
-            detail="Model is still initializing / downloading weights. Please retry shortly.",
+            detail="Model or upstream LLM service is unavailable. Please retry shortly.",
         )
     return {
         "status": "ready",
@@ -395,6 +400,9 @@ async def query_text2sql(
         )
 
         return QueryResponse(**res)
+    except UpstreamServiceError as exc:
+        REQUEST_COUNT.labels(endpoint="/v1/query", status="upstream_503").inc()
+        raise HTTPException(status_code=503, detail=str(exc))
     except HTTPException:
         raise
     except Exception as e:

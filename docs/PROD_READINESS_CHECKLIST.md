@@ -10,11 +10,11 @@
 - [x] Dependencies pinned in `requirements.txt`
 
 ## Phase 2 – Track A: `openai_compat` Hardening
-- [ ] `service.py` passes `api_base`, `model`, `api_key`, `timeout` from `OPENAI_API_BASE` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_TIMEOUT`
-- [ ] Key redaction, bounded retries, upstream down → `503`
-- [ ] `/v1/models` probe in `t2s doctor` & `/ready`
-- [ ] Unit tests with fake local HTTP server pass
-- [ ] `docs/COMMERCIAL_MODEL_RUNBOOK.md` written (no fabricated numbers)
+- [x] `service.py` passes `api_base`, `model`, `api_key`, `timeout` from `OPENAI_API_BASE` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_TIMEOUT`
+- [x] Key redaction, bounded retries, upstream down → `503`
+- [x] `/v1/models` probe in `t2s doctor` & `/ready`
+- [x] Unit tests with fake local HTTP server pass
+- [x] `docs/COMMERCIAL_MODEL_RUNBOOK.md` written (no fabricated numbers)
 
 ## Phase 3 – Track B1: Fail-Closed Auth
 - [ ] `hmac.compare_digest` in `auth.py`

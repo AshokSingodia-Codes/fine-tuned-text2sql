@@ -49,36 +49,53 @@ def run_doctor(
         except ImportError:
             checks.append((f"Package '{mod}'", False, "not installed", fix))
 
-    # 3. GGUF model file
-    resolved_model: Optional[Path] = None
-    try:
-        resolved_model = resolve_model_path(cli_model=model_path)
-    except Exception as exc:
-        checks.append(("GGUF model file", False, str(exc), get_model_download_hint()))
+    # 3. Model backend check (openai_compat /v1/models probe OR local GGUF file)
+    import os
+
+    env_backend = os.getenv("MODEL_BACKEND", "auto").strip().lower()
+    if env_backend == "openai_compat":
+        from t2s.gen.backends import OpenAICompatBackend
+
+        oa = OpenAICompatBackend()
+        ok_up = oa.health_check(timeout=3.0)
+        checks.append(
+            (
+                "Upstream LLM (/models)",
+                ok_up,
+                f"{oa.api_base} (model={oa.model})" if ok_up else f"unreachable at {oa.api_base}",
+                f"Start vLLM or llama-server on {oa.api_base} or update OPENAI_API_BASE.",
+            )
+        )
     else:
-        if resolved_model is not None:
-            size_bytes = resolved_model.stat().st_size
-            size_gb = size_bytes / (1024**3)
-            ok = size_bytes >= EXPECTED_GGUF_MIN_BYTES
-            checks.append(
-                (
-                    "GGUF model file",
-                    ok,
-                    f"{resolved_model} ({size_gb:.2f} GB)",
-                    ""
-                    if ok
-                    else f"File looks incomplete ({size_bytes} bytes). Re-download:\n    {get_model_download_hint()}",
-                )
-            )
+        resolved_model: Optional[Path] = None
+        try:
+            resolved_model = resolve_model_path(cli_model=model_path)
+        except Exception as exc:
+            checks.append(("GGUF model file", False, str(exc), get_model_download_hint()))
         else:
-            checks.append(
-                (
-                    "GGUF model file",
-                    False,
-                    "not found in T2S_MODEL_PATH, ~/.t2s/models/, or models/",
-                    get_model_download_hint(),
+            if resolved_model is not None:
+                size_bytes = resolved_model.stat().st_size
+                size_gb = size_bytes / (1024**3)
+                ok = size_bytes >= EXPECTED_GGUF_MIN_BYTES
+                checks.append(
+                    (
+                        "GGUF model file",
+                        ok,
+                        f"{resolved_model} ({size_gb:.2f} GB)",
+                        ""
+                        if ok
+                        else f"File looks incomplete ({size_bytes} bytes). Re-download:\n    {get_model_download_hint()}",
+                    )
                 )
-            )
+            else:
+                checks.append(
+                    (
+                        "GGUF model file",
+                        False,
+                        "not found in T2S_MODEL_PATH, ~/.t2s/models/, or models/",
+                        get_model_download_hint(),
+                    )
+                )
 
     # 4. Database access
     candidate_db = db_target
