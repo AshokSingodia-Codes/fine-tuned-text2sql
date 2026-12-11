@@ -1,5 +1,6 @@
 """PostgreSQL and MySQL DatabaseAdapters built on SQLAlchemy Core with read-only enforcement."""
 
+import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
@@ -14,6 +15,14 @@ from t2s.db.adapters.base import (
 )
 from t2s.db.pruning import DEFAULT_SCHEMA_TOKEN_BUDGET, estimate_tokens, prune_schema_ddl
 from t2s.safety.executor import ExecutionResult
+
+
+def scrub_dsn_credentials(text: str) -> str:
+    """Remove embedded user:password@ credentials from URLs or driver error messages."""
+    if not text:
+        return text
+    scrubbed = re.sub(r"(://[^:/@\s]+):([^/@\s]+)@", r"\1:[REDACTED]@", text)
+    return re.sub(r"(password\s*=\s*)([^\s,;]+)", r"\1[REDACTED]", scrubbed, flags=re.IGNORECASE)
 
 
 def _build_sqlalchemy_url(raw_url: str, password: Optional[str] = None) -> Tuple[str, str]:
@@ -154,7 +163,15 @@ class SQLAlchemyAdapter(DatabaseAdapter):
             self.engine = engine
         else:
             sa = _require_sqlalchemy_and_driver(dialect)
-            self.engine = sa.create_engine(sa_url, pool_pre_ping=True, future=True)
+            self.engine = sa.create_engine(
+                sa_url,
+                pool_pre_ping=True,
+                pool_size=5,
+                max_overflow=5,
+                pool_timeout=10,
+                pool_recycle=1800,
+                future=True,
+            )
 
     @property
     def dialect(self) -> str:
@@ -284,7 +301,7 @@ class SQLAlchemyAdapter(DatabaseAdapter):
                     return ExecutionResult(
                         success=False,
                         execution_time_ms=elapsed_ms,
-                        error=f"{self._dialect} read-only execution error: {exc}",
+                        error=f"{self._dialect} read-only execution error: {scrub_dsn_credentials(str(exc))}",
                     )
                 finally:
                     if sa_engine_dialect == "sqlite":
@@ -302,7 +319,7 @@ class SQLAlchemyAdapter(DatabaseAdapter):
             return ExecutionResult(
                 success=False,
                 execution_time_ms=elapsed_ms,
-                error=f"{self._dialect} connection error: {exc}",
+                error=f"{self._dialect} connection error: {scrub_dsn_credentials(str(exc))}",
             )
 
     def begin_write(self) -> WriteSession:

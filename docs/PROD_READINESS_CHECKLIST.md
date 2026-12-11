@@ -24,11 +24,11 @@
 - [x] Auth & admin unit tests pass
 
 ## Phase 4 – Track B2/B3: PostgreSQL & MySQL HTTP API
-- [ ] `T2S_PROD_DB_URL` / `T2S_PROD_PG_URL` / `T2S_PROD_MYSQL_URL` registered read-only at startup
-- [ ] `/v1/databases` & error responses never expose credentials/DSNs
-- [ ] `/v1/query` routes Postgres/MySQL through `process_query_with_adapter`
-- [ ] `deploy/sql/readonly_role_postgres.sql` and `deploy/sql/readonly_role_mysql.sql` created
-- [ ] `docker-compose.test.yml` & integration tests verified (or Docker limitation documented)
+- [x] `T2S_PROD_DB_URL` / `T2S_PROD_PG_URL` / `T2S_PROD_MYSQL_URL` registered read-only at startup
+- [x] `/v1/databases` & error responses never expose credentials/DSNs
+- [x] `/v1/query` routes Postgres/MySQL through `process_query_with_adapter`
+- [x] `deploy/sql/readonly_role_postgres.sql` and `deploy/sql/readonly_role_mysql.sql` created
+- [x] `docker-compose.test.yml` & integration tests verified (SQLite local passed; PG/MySQL skipped without Docker, wired in CI)
 
 ## Phase 5 – Track B4: Production Docker Stack
 - [ ] `docker-compose.prod.yml`, `deploy/Caddyfile`, hardened `Dockerfile`, `.env.prod.example`

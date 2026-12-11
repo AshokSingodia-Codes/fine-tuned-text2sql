@@ -96,9 +96,10 @@ if backend_name != "mock" and hf_repo and resolve_model_path(cli_model=model_pat
         print(f"Warning: Failed to download GGUF from Hugging Face Hub: {e}")
 
 service = Text2SQLService(backend_name=backend_name, model_path=model_path_env, db_base_dir=db_dir)
+prod_dbs = service.db_registry.register_prod_adapters_from_env()
 if service.is_mock:
     print("MOCK MODE: SQL is fake, not from the model")
-print(f"[startup] backend={backend_name}  db_dir={db_dir}")
+print(f"[startup] backend={backend_name}  db_dir={db_dir}  prod_adapters={len(prod_dbs)}")
 
 # Concurrency semaphore & bounded queue control
 CONCURRENCY_SEMAPHORE = asyncio.Semaphore(serving_cfg.max_concurrent_generations)
@@ -188,8 +189,23 @@ def list_databases() -> Dict[str, Any]:
 
 @app.get("/v1/databases/{db_id}/info", tags=["Databases"])
 def get_database_info(db_id: str) -> Dict[str, Any]:
-    """Return detailed info for a database: tables + row count per table + size."""
+    """Return detailed info for a database: tables + row count per table + size (never DSNs)."""
     import sqlite3 as _sqlite3
+
+    adapter = service.db_registry.get_adapter(db_id)
+    if adapter is not None:
+        schema = adapter.introspect_schema()
+        return {
+            "db_id": db_id,
+            "dialect": adapter.dialect,
+            "table_count": len(schema.tables),
+            "tables": [
+                {"name": t.name, "row_count": t.row_count if t.row_count is not None else -1}
+                for t in schema.tables
+            ],
+            "size_bytes": 0,
+            "size_human": "external",
+        }
 
     db_path = service.db_registry.get_db_path(db_id)
     if not db_path:
