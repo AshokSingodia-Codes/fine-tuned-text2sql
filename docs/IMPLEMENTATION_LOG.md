@@ -91,5 +91,22 @@ All numbers are observed outputs from commands run on this machine (Rule R1/R2).
   - `pytest tests/test_phase3_chat.py -v`: **7 passed** (includes scripted chain `Show customers from Germany` -> `how many are there?` -> `only those with an invoice over 5` -> `/clear` -> clarifying prompt).
   - Single-turn prompt builder (`src/t2s/prompts.py`) and one-shot execution path untouched (`git diff src/t2s/prompts.py` empty).
 
+---
+
+## Phase 4: Safe Write Operations (INSERT / UPDATE / DELETE)
+
+- **Date:** 2026-12-11
+- **Key Changes:**
+  - Isolated write package `src/t2s/write/` (`intent.py`, `planner.py`, `backup.py`, `audit.py`, `coordinator.py`) completely separated from read-only `SQLValidator` and `SafeSQLExecutor`.
+  - Opt-in only (`--allow-writes` or `allow_writes = true` per connection); disabled default returns `Changes are turned off. Restart with --allow-writes to modify data.`.
+  - Rule-based intent classifier with fuzzy schema table matching and unconditional DDL refusal (`DROP`, `ALTER`, `CREATE TABLE`, `TRUNCATE`).
+  - Guided INSERT with NOT NULL / UNIQUE / FK / type validation; UPDATE / DELETE target-row discovery via the SELECT-only read pipeline + primary-key / `rowid` parameterized `WHERE pk IN (?, ...)` builder + `sqlglot` AST defense-in-depth check.
+  - Transactional before/after preview (`Apply this change? [y/N]`), high-risk count confirmation (>50 rows or >25% of table), table-name confirmation for unfiltered changes, SQLite online backup API snapshots (`~/.t2s/backups/`, max 10 retained) with `/undo` restore, and write audit logging.
+- **Measured Experimental LLM DML Result (`scripts/eval_writes.py --seed 42`, `n=30`):**
+  - `passed_validator`: **36.67% (11/30)** (`results/experimental_llm_writes.json`), confirming deterministic parameterized writes must remain the default.
+- **Verification:**
+  - `pytest tests/test_phase4_writes.py -v`: **6 passed** (unit + Chinook temp copy integration + FK rollback + `/undo` + acceptance transcript).
+
+
 
 

@@ -1,0 +1,260 @@
+{
+  "metadata": {
+    "date": "2026-12-11T13:07:36.912453+00:00",
+    "git_commit_hash": "23dd6b8d9dc4da1445c4293b1682110b60a74da7",
+    "model_name": "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+    "dataset_split": "writes_chinook_30",
+    "seed": 42,
+    "backend": "llama_cpp"
+  },
+  "summary": {
+    "total": 30,
+    "passed_validator": 11,
+    "pass_rate": 0.3667,
+    "correct_table_and_op": 11,
+    "correct_rate": 0.3667,
+    "duration_sec": 76.2
+  },
+  "results": [
+    {
+      "id": "w01",
+      "expected_kind": "insert",
+      "expected_table": "Artist",
+      "generated_sql": "INSERT INTO ARTIST (Name) VALUES (\"Test Band\")",
+      "passed_validator": false,
+      "error": "Column 'Test Band' does not exist in table 'Artist'."
+    },
+    {
+      "id": "w02",
+      "expected_kind": "insert",
+      "expected_table": "Artist",
+      "generated_sql": "INSERT INTO ARTIST (Name) VALUES (\"Neon Echo\");",
+      "passed_validator": false,
+      "error": "Column 'Neon Echo' does not exist in table 'Artist'."
+    },
+    {
+      "id": "w03",
+      "expected_kind": "insert",
+      "expected_table": "Genre",
+      "generated_sql": "INSERT INTO GENRE (Name) VALUES (\"Synthwave\");",
+      "passed_validator": false,
+      "error": "Column 'Synthwave' does not exist in table 'Genre'."
+    },
+    {
+      "id": "w04",
+      "expected_kind": "insert",
+      "expected_table": "MediaType",
+      "generated_sql": "INSERT INTO MEDIATYPE (Name) VALUES (\"FLAC audio file\");",
+      "passed_validator": false,
+      "error": "Column 'FLAC audio file' does not exist in table 'MediaType'."
+    },
+    {
+      "id": "w05",
+      "expected_kind": "insert",
+      "expected_table": "Playlist",
+      "generated_sql": "INSERT INTO Playlist (Name) VALUES (\"Workout Mix\");",
+      "passed_validator": false,
+      "error": "Column 'Workout Mix' does not exist in table 'Playlist'."
+    },
+    {
+      "id": "w06",
+      "expected_kind": "insert",
+      "expected_table": "Album",
+      "generated_sql": "INSERT INTO ALBUM (Title ,  ArtistId) VALUES ('Demo LP' ,  1)",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w07",
+      "expected_kind": "insert",
+      "expected_table": "Customer",
+      "generated_sql": "INSERT INTO CUSTOMER (FirstName , LastName , Email) VALUES ('Alex' , 'Meyer' , 'alex@example.com');",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w08",
+      "expected_kind": "insert",
+      "expected_table": "PlaylistTrack",
+      "generated_sql": "INSERT INTO PlaylistTrack (PlaylistId ,  TrackId) VALUES (1 ,  2);",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w09",
+      "expected_kind": "insert",
+      "expected_table": "Genre",
+      "generated_sql": "INSERT INTO GENRE (Name) VALUES (\"LoFi\")",
+      "passed_validator": false,
+      "error": "Column 'LoFi' does not exist in table 'Genre'."
+    },
+    {
+      "id": "w10",
+      "expected_kind": "insert",
+      "expected_table": "Playlist",
+      "generated_sql": "INSERT INTO Playlist (Name) VALUES (\"Road Trip\");",
+      "passed_validator": false,
+      "error": "Column 'Road Trip' does not exist in table 'Playlist'."
+    },
+    {
+      "id": "w11",
+      "expected_kind": "update",
+      "expected_table": "Artist",
+      "generated_sql": "UPDATE ARTIST SET Name = \"AC/DC Classic\" WHERE Name = \"AC/DC\";",
+      "passed_validator": false,
+      "error": "Column 'AC/DC Classic' does not exist in table 'Artist'."
+    },
+    {
+      "id": "w12",
+      "expected_kind": "update",
+      "expected_table": "Genre",
+      "generated_sql": "UPDATE Genre SET Name = \"Hard Rock\" WHERE GenreId = 1;",
+      "passed_validator": false,
+      "error": "Column 'Hard Rock' does not exist in table 'Genre'."
+    },
+    {
+      "id": "w13",
+      "expected_kind": "update",
+      "expected_table": "Customer",
+      "generated_sql": "UPDATE CUSTOMER SET City = \"Berlin\" WHERE CustomerId = 1;",
+      "passed_validator": false,
+      "error": "Column 'Berlin' does not exist in table 'Customer'."
+    },
+    {
+      "id": "w14",
+      "expected_kind": "update",
+      "expected_table": "Employee",
+      "generated_sql": "UPDATE EMPLOYEE SET Title = \"Senior Support\" WHERE FirstName = \"Jane\" AND LastName = \"Peacock\";",
+      "passed_validator": false,
+      "error": "Column 'Senior Support' does not exist in table 'Employee'."
+    },
+    {
+      "id": "w15",
+      "expected_kind": "update",
+      "expected_table": "Album",
+      "generated_sql": "UPDATE ALBUM SET Title = \"Let There Be Classic Rock\" WHERE Title = \"Let There Be Rock\";",
+      "passed_validator": false,
+      "error": "Column 'Let There Be Classic Rock' does not exist in table 'Album'."
+    },
+    {
+      "id": "w16",
+      "expected_kind": "update",
+      "expected_table": "Track",
+      "generated_sql": "UPDATE track SET UnitPrice = 1.29 WHERE TrackId = 1;",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w17",
+      "expected_kind": "update",
+      "expected_table": "Playlist",
+      "generated_sql": "UPDATE Playlist SET Name = \"90s Grunge\" WHERE Name = \"Grunge\";",
+      "passed_validator": false,
+      "error": "Column '90s Grunge' does not exist in table 'Playlist'."
+    },
+    {
+      "id": "w18",
+      "expected_kind": "update",
+      "expected_table": "Invoice",
+      "generated_sql": "UPDATE invoice SET BillingCity = \"Munich\" WHERE InvoiceId = 1;",
+      "passed_validator": false,
+      "error": "Column 'Munich' does not exist in table 'Invoice'."
+    },
+    {
+      "id": "w19",
+      "expected_kind": "update",
+      "expected_table": "Customer",
+      "generated_sql": "UPDATE CUSTOMER SET Country = \"Germany\" WHERE Country = \"DE\"",
+      "passed_validator": false,
+      "error": "Column 'Germany' does not exist in table 'Customer'."
+    },
+    {
+      "id": "w20",
+      "expected_kind": "update",
+      "expected_table": "MediaType",
+      "generated_sql": "UPDATE MEDIATYPE SET Name = \"AAC Plus\" WHERE Name = \"AAC audio file\";",
+      "passed_validator": false,
+      "error": "Column 'AAC Plus' does not exist in table 'MediaType'."
+    },
+    {
+      "id": "w21",
+      "expected_kind": "delete",
+      "expected_table": "Playlist",
+      "generated_sql": "DELETE FROM Playlist WHERE Name = \"Audiobooks\"",
+      "passed_validator": false,
+      "error": "Column 'Audiobooks' does not exist in table 'Playlist'."
+    },
+    {
+      "id": "w22",
+      "expected_kind": "delete",
+      "expected_table": "Artist",
+      "generated_sql": "DELETE FROM ARTIST WHERE Name  =  \"A Cor Do Som\"",
+      "passed_validator": false,
+      "error": "Column 'A Cor Do Som' does not exist in table 'Artist'."
+    },
+    {
+      "id": "w23",
+      "expected_kind": "delete",
+      "expected_table": "Genre",
+      "generated_sql": "DELETE FROM GENRE WHERE GenreId  =  25",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w24",
+      "expected_kind": "delete",
+      "expected_table": "Track",
+      "generated_sql": "DELETE FROM TRACK WHERE Milliseconds  >  5000000",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w25",
+      "expected_kind": "delete",
+      "expected_table": "InvoiceLine",
+      "generated_sql": "DELETE FROM InvoiceLine WHERE InvoiceLineId  =  1",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w26",
+      "expected_kind": "delete",
+      "expected_table": "Customer",
+      "generated_sql": "DELETE FROM CUSTOMER WHERE Country  =  \"Antarctica\"",
+      "passed_validator": false,
+      "error": "Column 'Antarctica' does not exist in table 'Customer'."
+    },
+    {
+      "id": "w27",
+      "expected_kind": "delete",
+      "expected_table": "Employee",
+      "generated_sql": "DELETE FROM EMPLOYEE WHERE EmployeeId = 999;",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w28",
+      "expected_kind": "delete",
+      "expected_table": "Album",
+      "generated_sql": "DELETE FROM Album WHERE AlbumId = 999;",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w29",
+      "expected_kind": "delete",
+      "expected_table": "MediaType",
+      "generated_sql": "DELETE FROM mediatype WHERE MediaTypeId  =  99",
+      "passed_validator": true,
+      "error": null
+    },
+    {
+      "id": "w30",
+      "expected_kind": "delete",
+      "expected_table": "PlaylistTrack",
+      "generated_sql": "DELETE FROM PlaylistTrack WHERE PlaylistId  =  99",
+      "passed_validator": true,
+      "error": null
+    }
+  ]
+}

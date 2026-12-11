@@ -43,6 +43,8 @@ from t2s.gen.model_resolver import (
 from t2s.safety.policy import SafetyPolicy
 from t2s.safety.validator import SQLValidator
 from t2s.serving.service import Text2SQLService
+from t2s.write.backup import list_backups, restore_latest_snapshot
+from t2s.write.coordinator import WriteCoordinator
 
 MOCK_BANNER = "MOCK MODE: SQL is fake, not from the model"
 SUBCOMMANDS = {"ask", "connect", "connections", "use", "schema", "doctor"}
@@ -329,6 +331,8 @@ def run_interactive_repl(
     consensus: bool = False,
     n_samples: int = 5,
     followup_strategy: str = "prior_sql",
+    allow_writes: bool = False,
+    experimental_llm_writes: bool = False,
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
 ) -> None:
@@ -361,6 +365,14 @@ def run_interactive_repl(
         strategy=followup_strategy,
         backend=svc.backend if followup_strategy == "llm_rewrite" else None,
     )
+    write_coordinator = WriteCoordinator(
+        db_path=resolved_db.path,
+        db_id=db_id,
+        service=svc,
+        allow_writes=allow_writes,
+        experimental_llm_writes=experimental_llm_writes,
+    )
+    last_written_context: Optional[Dict[str, Any]] = None
 
     while True:
         try:
@@ -414,9 +426,40 @@ def run_interactive_repl(
                 last_sql = ""
                 print_fn("  Conversation history cleared.")
             elif cmd == "/undo":
-                print_fn("  No write changes recorded in this read-only session.")
+                snaps = list_backups(resolved_db.path)
+                if not snaps:
+                    print_fn("  No backup snapshots available to restore for this database.")
+                else:
+                    latest = snaps[0]
+                    try:
+                        ans = input_fn(f"  Restore backup '{latest.name}'? [y/N] ").strip().lower()
+                    except (EOFError, KeyboardInterrupt):
+                        ans = "n"
+                    if ans in ("y", "yes"):
+                        restored = restore_latest_snapshot(resolved_db.path)
+                        if restored:
+                            print_fn(f"  [OK] Restored database from '{restored.name}'.")
+                        else:
+                            print_fn("  No snapshot restored.")
+                    else:
+                        print_fn("  Undo cancelled.")
             else:
                 print_fn(f"  Unknown command '{cmd}'. Type /help for available commands.")
+            continue
+
+        # Check write intent first (writes are isolated from the SELECT-only read path)
+        write_res = write_coordinator.handle_text_request(
+            raw_line,
+            last_written_context=last_written_context,
+            input_fn=input_fn,
+            print_fn=print_fn,
+        )
+        if write_res is not None:
+            if write_res.get("applied"):
+                last_written_context = write_res
+                if write_res.get("sql"):
+                    last_sql = write_res["sql"]
+                    history.append({"question": raw_line, "sql": last_sql})
             continue
 
         res_ctx = resolver.resolve(raw_line, session)
@@ -572,6 +615,11 @@ def _handle_ask(argv: List[str]) -> int:
     parser.add_argument("--consensus", action="store_true", help="Enable majority voting")
     parser.add_argument("--n-samples", type=int, default=5, help="Consensus candidates")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    parser.add_argument(
+        "--allow-writes",
+        action="store_true",
+        help="Enable confirmed transactional INSERT/UPDATE/DELETE operations",
+    )
     args = parser.parse_args(argv)
 
     resolved_db, db_dir = _resolve_db_from_target(args.db, args.db_dir, args.db_id)
@@ -582,6 +630,15 @@ def _handle_ask(argv: List[str]) -> int:
         json_out=bool(args.json),
     )
     svc = _build_service(resolved_db, db_dir, backend_to_use, model_path)
+    wc = WriteCoordinator(
+        db_path=resolved_db.path,
+        db_id=resolved_db.db_id,
+        service=svc,
+        allow_writes=bool(args.allow_writes),
+    )
+    write_res = wc.handle_text_request(args.question)
+    if write_res is not None:
+        return 0 if write_res.get("applied") or write_res.get("status") != "disabled" else 1
     result = svc.process_query(
         db_id=resolved_db.db_id,
         question=args.question,
@@ -643,6 +700,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-samples", type=int, default=5, help="Candidate count for voting")
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     parser.add_argument("--list-tables", action="store_true", help="List tables and row counts")
+    parser.add_argument(
+        "--allow-writes",
+        action="store_true",
+        help="Enable confirmed, transactional INSERT/UPDATE/DELETE operations",
+    )
+    parser.add_argument(
+        "--experimental-llm-writes",
+        action="store_true",
+        help="Experimental: let LLM propose DML before AST validation and preview",
+    )
     parser.add_argument(
         "--followup-strategy",
         default="prior_sql",
@@ -707,7 +774,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         svc = _build_service(resolved_db, db_dir, backend_to_use, model_path)
 
+        allow_writes = bool(args.allow_writes)
+        if not allow_writes:
+            active_name, conns = load_config()
+            if args.db and args.db in conns:
+                allow_writes = conns[args.db].allow_writes
+            elif active_name and active_name in conns and not args.db:
+                allow_writes = conns[active_name].allow_writes
+
         if args.question:
+            wc = WriteCoordinator(
+                db_path=resolved_db.path,
+                db_id=resolved_db.db_id,
+                service=svc,
+                allow_writes=allow_writes,
+                experimental_llm_writes=bool(args.experimental_llm_writes),
+            )
+            write_res = wc.handle_text_request(args.question)
+            if write_res is not None:
+                return 0 if write_res.get("status") != "disabled" else 1
             result = svc.process_query(
                 db_id=resolved_db.db_id,
                 question=args.question,
@@ -729,6 +814,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             consensus=bool(args.consensus),
             n_samples=args.n_samples,
             followup_strategy=args.followup_strategy,
+            allow_writes=allow_writes,
+            experimental_llm_writes=bool(args.experimental_llm_writes),
         )
         return 0
 
