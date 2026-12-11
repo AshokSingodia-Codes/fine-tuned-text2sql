@@ -37,6 +37,16 @@ An end-to-end production text-to-SQL system that translates natural language que
 
 ## 3. Quickstart (Three Commands)
 
+## 3. Quickstart (Three Commands — Recommended)
+
+| Mode | Best For | Requirements | Command |
+|---|---|---|---|
+| **`t2s` CLI (Recommended)** | Everyday local querying, follow-ups, safe `--allow-writes`, Postgres/MySQL | Python 3.11+ only | `t2s` |
+| **Local Web UI (`t2s ui`)** | Visual browser tables, drag-and-drop `.sqlite`/`.db` upload, Red-Team Lab | Python 3.11+ & Node.js 18+ | `t2s ui` |
+| **Docker** | Zero Python/Node setup on servers/containers | Docker | See [Section 7](#7-docker-containerization) |
+
+### Option A: Interactive CLI (Recommended — Fastest & Full-Featured)
+
 Clone the repo and create a virtual environment, then install, verify, and launch:
 
 ```bash
@@ -73,16 +83,17 @@ t2s --db "db/seeds/chinook.sqlite" --allow-writes
 t2s --mock --db "db/seeds/chinook.sqlite" -q "How many customers live in Brazil?"
 ```
 
-### d) Build Frontend & Launch Web UI (Optional, Requires Node.js 18+)
-If using the React Web UI (http://127.0.0.1:8000), compile the frontend once and run 	2s ui:
-`ash
+### Option B: Local Web UI & REST API (Optional, Requires Node.js 18+)
+Compile the React frontend once, then launch the server + browser UI in one command:
+```bash
 cd frontend && npm install && npm run build && cd ..
 t2s ui
-`
-*(If Node.js is not installed, 	2s, 	2s ask, and the FastAPI REST API + OpenAPI interactive docs at /docs still work completely without compiling the frontend.)*
+```
+- **Web UI URL**: `http://127.0.0.1:8000` (port `8000`; loopback mode requires no `X-API-Key` unless `API_KEY` is set)
+- **API Documentation**: `http://127.0.0.1:8000/docs`
+*(If Node.js is not installed, `t2s`, `t2s ask`, and the FastAPI REST API + `/docs` still work completely without compiling the frontend.)*
 
-### e) Start the Application
-Run the FastAPI serving orchestrator:
+#### Manual Uvicorn Server (Advanced)
 ```bash
 # On Linux/macOS:
 export MODEL_BACKEND="llama_cpp"
@@ -96,8 +107,6 @@ $env:MODEL_PATH="models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf"
 $env:DB_DIR="db/seeds"
 uvicorn t2s.serving.app:app --host 127.0.0.1 --port 8000
 ```
-- **Web UI URL**: `http://127.0.0.1:8000` (port `8000`)
-- **API Documentation**: `http://127.0.0.1:8000/docs`
 
 ### f) Ask a First Question Against Bundled Chinook Database
 
