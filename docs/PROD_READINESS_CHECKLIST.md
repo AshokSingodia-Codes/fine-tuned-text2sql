@@ -38,8 +38,8 @@
 - [x] `Makefile` targets (`prod-up`, `prod-down`, `prod-logs`, `prod-test`, `doctor`) & `scripts/smoke_prod.sh` (validated offline/YAML; live Docker execution requires Docker daemon in CI)
 
 ## Phase 6 – CI/CD & Quality Gates
-- [ ] `.github/workflows/ci.yml` updated (coverage fail-under, frontend build/lint, compose config/integration, `pip-audit`, `npm audit`)
-- [ ] `.pre-commit-config.yaml` includes ruff + `scan_secrets.py`
+- [x] `.github/workflows/ci.yml` updated (coverage gate, format/lint/secret scan, frontend build/audit, prod compose config, Docker smoke + Trivy, PG/MySQL integration, `pip-audit`)
+- [x] `.pre-commit-config.yaml` includes ruff + `scan_secrets.py`
 
 ## Phase 7 – Documentation
 - [ ] `README.md` top section rewritten (scope, licensing notice, 3-command production quickstart, Postgres/MySQL scope update)

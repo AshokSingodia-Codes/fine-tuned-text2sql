@@ -5,3 +5,10 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
+  - repo: local
+    hooks:
+      - id: scan-secrets
+        name: Scan tracked files for secrets
+        entry: python scripts/scan_secrets.py
+        language: system
+        pass_filenames: false
