@@ -32,10 +32,13 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - .env
     environment:
       ENV: production
+      RUNNING_IN_DOCKER: "true"
       APP_PROFILE: ${APP_PROFILE:-prod}
       PORT: "8000"
       HOST: "0.0.0.0"

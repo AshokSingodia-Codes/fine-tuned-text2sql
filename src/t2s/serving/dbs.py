@@ -42,6 +42,10 @@ class DatabaseRegistry:
         """Return registered non-SQLite DatabaseAdapter if present."""
         return self._adapters.get(db_id)
 
+    def unregister_adapter(self, db_id: str) -> bool:
+        """Remove a registered DatabaseAdapter by ID."""
+        return self._adapters.pop(db_id, None) is not None
+
     def register_prod_adapters_from_env(self) -> List[str]:
         """Register read-only PostgreSQL/MySQL connections from T2S_PROD_* env vars."""
         entries: List[str] = []

@@ -116,6 +116,99 @@ def _verify_readonly_role_and_validator(ro_adapter: SQLAlchemyAdapter, ro_passwo
     assert ro_password not in repr({k: v for k, v in ro_adapter.__dict__.items() if k != "engine"})
 
 
+def _verify_connection_api_live(admin_url: str, ro_url: str, db_type: str, tmp_path: Path) -> None:
+    """Verify /v1/connections, privilege warning, /v1/databases/{id}/tree, /v1/query, and no password leaks."""
+    from urllib.parse import urlparse
+
+    from cryptography.fernet import Fernet
+    from fastapi.testclient import TestClient
+
+    import t2s.serving.app as app_mod
+    from t2s.serving.connections import ConnectionManager
+
+    os.environ["CONNECTION_ENC_KEY"] = Fernet.generate_key().decode("utf-8")
+    os.environ["DISABLE_AUTH"] = "true"
+    os.environ["ENV"] = "development"
+
+    orig_mgr = app_mod.connection_manager
+    app_mod.connection_manager = ConnectionManager(
+        store_path=str(tmp_path / f"{db_type}_conns.json")
+    )
+    client = TestClient(app_mod.app)
+
+    try:
+        # 1. Admin account test -> can_write=True + privilege_warning
+        ap = urlparse(admin_url)
+        t_admin = client.post(
+            "/v1/connections/test",
+            json={
+                "name": f"live_{db_type}_admin",
+                "db_type": db_type,
+                "host": ap.hostname or "",
+                "port": ap.port,
+                "database": ap.path.lstrip("/"),
+                "username": ap.username or "",
+                "password": ap.password or "",
+            },
+        )
+        assert t_admin.status_code == 200 and t_admin.json()["ok"] is True
+        assert t_admin.json()["can_write"] is True
+        assert t_admin.json()["privilege_warning"]
+        if ap.password:
+            assert ap.password not in t_admin.text
+
+        # 2. Save read-only connection -> can_write=False, query works, writes blocked, no password leak
+        rp = urlparse(ro_url)
+        c_ro = client.post(
+            "/v1/connections",
+            json={
+                "name": f"live_{db_type}_ro",
+                "db_type": db_type,
+                "host": rp.hostname or "",
+                "port": rp.port,
+                "database": rp.path.lstrip("/"),
+                "username": rp.username or "",
+                "password": rp.password or "",
+            },
+        )
+        assert c_ro.status_code == 200
+        conn_id = c_ro.json()["connection"]["id"]
+        assert c_ro.json()["connection"]["can_write"] is False
+        if rp.password:
+            assert rp.password not in c_ro.text
+
+        lst = client.get("/v1/connections")
+        assert lst.status_code == 200
+        if rp.password:
+            assert rp.password not in lst.text
+
+        tree = client.get(f"/v1/databases/{conn_id}/tree")
+        assert tree.status_code == 200 and len(tree.json()["tables"]) == 11
+
+        orig_gen = app_mod.service.backend.generate
+        try:
+            app_mod.service.backend.generate = lambda msgs, **kw: [  # type: ignore[method-assign]
+                {"text": "SELECT COUNT(*) FROM Artist;"}
+            ]
+            q_ok = client.post(
+                "/v1/query", json={"db_id": conn_id, "question": "How many artists?"}
+            )
+            assert q_ok.status_code == 200 and q_ok.json()["allowed"] is True
+            assert int(q_ok.json()["rows"][0][0]) == 275
+
+            app_mod.service.backend.generate = lambda msgs, **kw: [  # type: ignore[method-assign]
+                {"text": "DROP TABLE Artist;"}
+            ]
+            q_blk = client.post("/v1/query", json={"db_id": conn_id, "question": "Drop artist"})
+            assert q_blk.status_code == 200 and q_blk.json()["allowed"] is False
+        finally:
+            app_mod.service.backend.generate = orig_gen  # type: ignore[method-assign]
+
+        assert client.delete(f"/v1/connections/{conn_id}").status_code == 200
+    finally:
+        app_mod.connection_manager = orig_mgr
+
+
 @pytest.mark.integration
 def test_multidb_integration_postgres(tmp_path: Path) -> None:
     pg_url = os.getenv("T2S_TEST_PG_URL", "")
@@ -129,6 +222,7 @@ def test_multidb_integration_postgres(tmp_path: Path) -> None:
         ro_pw = os.getenv("T2S_TEST_RO_PASSWORD", "t2s_ro_test_password")
         ro_adapter = PostgresAdapter(url=pg_ro_url, db_id="chinook_pg_ro")
         _verify_readonly_role_and_validator(ro_adapter, ro_pw)
+        _verify_connection_api_live(pg_url, pg_ro_url, "postgres", tmp_path)
 
 
 @pytest.mark.integration
@@ -144,6 +238,7 @@ def test_multidb_integration_mysql(tmp_path: Path) -> None:
         ro_pw = os.getenv("T2S_TEST_RO_PASSWORD", "t2s_ro_test_password")
         ro_adapter = MySQLAdapter(url=mysql_ro_url, db_id="chinook_mysql_ro")
         _verify_readonly_role_and_validator(ro_adapter, ro_pw)
+        _verify_connection_api_live(mysql_url, mysql_ro_url, "mysql", tmp_path)
 
 
 def test_seed_multidb_sql_split_and_url_normalization() -> None:

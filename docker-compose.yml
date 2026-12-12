@@ -9,11 +9,14 @@ services:
       dockerfile: Dockerfile
     ports:
       - "7860:7860"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - APP_PROFILE=demo
       - PORT=7860
       - MODEL_BACKEND=mock
       - DISABLE_AUTH=true
+      - RUNNING_IN_DOCKER=true
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:7860/health"]
       interval: 15s
@@ -28,6 +31,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./src:/app/src
       - ./configs:/app/configs
@@ -36,6 +41,7 @@ services:
       - PORT=8000
       - MODEL_BACKEND=mock
       - DISABLE_AUTH=true
+      - RUNNING_IN_DOCKER=true
     command: ["uvicorn", "t2s.serving.app:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 
   dev-frontend:

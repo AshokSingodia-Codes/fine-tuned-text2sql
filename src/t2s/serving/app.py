@@ -22,6 +22,21 @@ from t2s.serving.auth import (
     verify_admin_key,
     verify_api_key,
 )
+from t2s.serving.connections import (
+    ConnectionConfigError,
+    ConnectionManager,
+    SSRFProtectionError,
+    build_adapter_from_fields,
+    get_docker_localhost_hint,
+    inspect_account_privileges,
+    render_readonly_user_sql,
+    scrub_secret,
+)
+from t2s.serving.explain import (
+    check_explain_cost_for_adapter,
+    check_explain_cost_for_sqlite,
+    explain_sql_plain_english,
+)
 from t2s.serving.metrics import (
     BLOCKED_COUNT,
     LATENCY_HISTOGRAM,
@@ -32,10 +47,12 @@ from t2s.serving.metrics import (
 )
 from t2s.serving.ratelimit import default_rate_limiter
 from t2s.serving.schemas import (
+    ConnectionPayload,
     FeedbackRequest,
     ModelInfoResponse,
     QueryRequest,
     QueryResponse,
+    ReadonlySQLRequest,
     ValidateRequest,
     ValidateResponse,
 )
@@ -97,9 +114,24 @@ if backend_name != "mock" and hf_repo and resolve_model_path(cli_model=model_pat
 
 service = Text2SQLService(backend_name=backend_name, model_path=model_path_env, db_base_dir=db_dir)
 prod_dbs = service.db_registry.register_prod_adapters_from_env()
+connection_manager = ConnectionManager()
+for _cid, _cadapter in connection_manager.load_saved_adapters():
+    service.db_registry.register_adapter(_cid, _cadapter)
 if service.is_mock:
     print("MOCK MODE: SQL is fake, not from the model")
 print(f"[startup] backend={backend_name}  db_dir={db_dir}  prod_adapters={len(prod_dbs)}")
+
+
+def _get_model_mode() -> str:
+    """Return 'external' when openai_compat points to a non-loopback endpoint, else 'local'."""
+    if os.getenv("MODEL_BACKEND", "auto").strip().lower() != "openai_compat":
+        return "local"
+    from urllib.parse import urlparse
+
+    raw_base = os.getenv("OPENAI_API_BASE", "http://localhost:8001/v1")
+    host = (urlparse(raw_base).hostname or "localhost").lower()
+    return "local" if host in ("localhost", "127.0.0.1", "::1") else "external"
+
 
 # Concurrency semaphore & bounded queue control
 CONCURRENCY_SEMAPHORE = asyncio.Semaphore(serving_cfg.max_concurrent_generations)
@@ -175,6 +207,9 @@ def get_client_config() -> Dict[str, Any]:
         "admin_key_required": is_production_env() or bool(os.getenv("ADMIN_API_KEY", "").strip()),
         "writes_enabled": False,
         "is_mock": service.is_mock,
+        "model_mode": _get_model_mode(),
+        "allow_external_model": os.getenv("ALLOW_EXTERNAL_MODEL", "false").strip().lower()
+        == "true",
     }
 
 
@@ -255,6 +290,202 @@ def get_database_schema(db_id: str, include_samples: bool = False) -> Dict[str, 
         return {"db_id": db_id, "schema_ddl": ddl}
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/v1/databases/{db_id}/tree", tags=["Databases"])
+def get_database_tree(db_id: str) -> Dict[str, Any]:
+    """Return structured table/column schema tree for the Workbench sidebar."""
+    import sqlite3 as _sqlite3
+
+    adapter = service.db_registry.get_adapter(db_id)
+    if adapter is not None:
+        schema = adapter.introspect_schema()
+        return {
+            "db_id": db_id,
+            "dialect": adapter.dialect,
+            "tables": [
+                {
+                    "name": t.name,
+                    "row_count": t.row_count if t.row_count is not None else -1,
+                    "columns": [
+                        {
+                            "name": c.name,
+                            "type": c.data_type,
+                            "primary_key": c.primary_key,
+                            "nullable": c.nullable,
+                        }
+                        for c in t.columns
+                    ],
+                }
+                for t in schema.tables
+            ],
+        }
+
+    db_path = service.db_registry.get_db_path(db_id)
+    if not db_path:
+        raise HTTPException(status_code=404, detail=f"Database '{db_id}' not found.")
+    conn = _sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+    try:
+        cur = conn.cursor()
+        tbl_rows = cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+        ).fetchall()
+        tables = []
+        for (tbl_name,) in tbl_rows:
+            cols = cur.execute(f"PRAGMA table_info('{tbl_name}');").fetchall()
+            try:
+                rc = cur.execute(f'SELECT COUNT(*) FROM "{tbl_name}"').fetchone()[0]  # noqa: S608
+            except Exception:
+                rc = -1
+            tables.append(
+                {
+                    "name": tbl_name,
+                    "row_count": rc,
+                    "columns": [
+                        {
+                            "name": c[1],
+                            "type": c[2] or "TEXT",
+                            "primary_key": bool(c[5]),
+                            "nullable": not bool(c[3]),
+                        }
+                        for c in cols
+                    ],
+                }
+            )
+        return {"db_id": db_id, "dialect": "sqlite", "tables": tables}
+    finally:
+        conn.close()
+
+
+@app.get("/v1/connections", tags=["Connections"])
+def list_connections(_admin: str = Depends(verify_admin_key)) -> Dict[str, Any]:
+    """List saved DB connections without returning passwords or DSNs."""
+    return {"connections": connection_manager.list_connections()}
+
+
+@app.post("/v1/connections/test", tags=["Connections"])
+def test_connection(
+    req: ConnectionPayload,
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, Any]:
+    """Test a DB connection, inspect write privileges, and return a Docker localhost hint if needed."""
+    docker_hint = get_docker_localhost_hint(req.host)
+    try:
+        adapter = build_adapter_from_fields(
+            conn_id=req.name,
+            db_type=req.db_type,
+            host=req.host,
+            port=req.port,
+            database=req.database,
+            username=req.username,
+            password=req.password,
+        )
+        schema = adapter.introspect_schema()
+        can_write, privilege_warning = inspect_account_privileges(adapter)
+        return {
+            "ok": True,
+            "dialect": adapter.dialect,
+            "table_count": len(schema.tables),
+            "can_write": can_write,
+            "privilege_warning": privilege_warning,
+            "docker_hint": docker_hint,
+        }
+    except SSRFProtectionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except ConnectionConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        safe_err = scrub_secret(str(exc), req.password)
+        return {
+            "ok": False,
+            "dialect": req.db_type,
+            "table_count": 0,
+            "can_write": False,
+            "privilege_warning": None,
+            "docker_hint": docker_hint,
+            "error": safe_err,
+        }
+
+
+@app.post("/v1/connections", tags=["Connections"])
+def create_connection(
+    req: ConnectionPayload,
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, Any]:
+    """Validate, encrypt, test, save, and register a new database connection."""
+    docker_hint = get_docker_localhost_hint(req.host)
+    try:
+        adapter = build_adapter_from_fields(
+            conn_id=req.name,
+            db_type=req.db_type,
+            host=req.host,
+            port=req.port,
+            database=req.database,
+            username=req.username,
+            password=req.password,
+        )
+        schema = adapter.introspect_schema()
+        can_write, privilege_warning = inspect_account_privileges(adapter)
+        saved = connection_manager.save_connection(
+            name=req.name,
+            db_type=req.db_type,
+            host=req.host,
+            port=req.port,
+            database=req.database,
+            username=req.username,
+            password=req.password,
+            can_write=can_write,
+            privilege_warning=privilege_warning,
+        )
+        service.db_registry.register_adapter(saved["id"], adapter)
+        return {
+            "connection": saved,
+            "table_count": len(schema.tables),
+            "docker_hint": docker_hint,
+        }
+    except SSRFProtectionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except ConnectionConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Connection failed: {scrub_secret(str(exc), req.password)}",
+        )
+
+
+@app.delete("/v1/connections/{conn_id}", tags=["Connections"])
+def delete_connection(
+    conn_id: str,
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, str]:
+    """Delete a saved connection and unregister its adapter."""
+    deleted = connection_manager.delete_connection(conn_id)
+    service.db_registry.unregister_adapter(conn_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Connection '{conn_id}' not found.")
+    return {"status": "deleted", "id": conn_id}
+
+
+@app.post("/v1/connections/readonly-sql", tags=["Connections"])
+def generate_readonly_sql(
+    req: ReadonlySQLRequest,
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, str]:
+    """Generate CREATE read-only user SQL for the target database."""
+    return {"sql": render_readonly_user_sql(req.db_type, req.database)}
+
+
+@app.get("/v1/connections/{conn_id}/readonly-sql", tags=["Connections"])
+def get_connection_readonly_sql(
+    conn_id: str,
+    _admin: str = Depends(verify_admin_key),
+) -> Dict[str, str]:
+    """Generate CREATE read-only user SQL for an existing saved connection."""
+    conn = connection_manager.get_connection(conn_id)
+    if not conn:
+        raise HTTPException(status_code=404, detail=f"Connection '{conn_id}' not found.")
+    return {"sql": render_readonly_user_sql(conn["db_type"], conn["database"])}
 
 
 # Upload dir: db/uploads/ is persistent across restarts (unlike /tmp).
@@ -455,6 +686,22 @@ async def query_text2sql(
             retried=res["retried"],
             execution_time_ms=res["timings_ms"].get("total_ms", 0.0),
         )
+
+        res["model_mode"] = _get_model_mode()
+        res["row_cap_hit"] = bool(
+            res.get("truncated") or res.get("row_count", 0) >= service.policy.max_row_limit
+        )
+        if res.get("allowed") and res.get("sql"):
+            res["explanation"] = explain_sql_plain_english(
+                res["sql"], dialect=res.get("dialect", "sqlite")
+            )
+            adapter_obj = service.db_registry.get_adapter(req.db_id)
+            if adapter_obj is not None:
+                res["explain_warning"] = check_explain_cost_for_adapter(adapter_obj, res["sql"])
+            else:
+                db_p = service.db_registry.get_db_path(req.db_id)
+                if db_p is not None:
+                    res["explain_warning"] = check_explain_cost_for_sqlite(db_p, res["sql"])
 
         return QueryResponse(**res)
     except UpstreamServiceError as exc:
