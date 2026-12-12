@@ -79,3 +79,33 @@ bash scripts/smoke_prod.sh
 - **`Refusing to start in ENV=production`:** Run `./scripts/bootstrap.sh` or set distinct 32+ character `API_KEY` and `ADMIN_API_KEY` in `.env`.
 - **`/ready` returns `503`:** When `MODEL_BACKEND=openai_compat`, verify the `llm` container (`--profile gpu` or `--profile cpu`) is healthy and `/v1/models` returns `200`.
 - **`docker` not found on Windows:** Install Docker Desktop or run the local `t2s` CLI (`pip install ".[model]" && t2s doctor && t2s`).
+
+---
+
+## 7. Operations: Backup/Restore, Key Rotation, Preflight, & Upgrades
+
+### Preflight Check (`make doctor`)
+```bash
+make doctor   # runs `t2s doctor` + `python scripts/ops_doctor.py` (Docker, env vars, DB reachability, model endpoint, disk space)
+```
+
+### Backup & Restore (Audit DB + Encrypted Connections)
+```bash
+# Backup reports/audit_log.db, reports/audit_events.jsonl, reports/connections.json
+python scripts/backup_restore.py backup --out-dir reports/backups
+
+# Restore from archive
+python scripts/backup_restore.py restore --archive reports/backups/t2s_backup_<TIMESTAMP>.tar.gz --dest .
+```
+
+### Rotate `CONNECTION_ENC_KEY`
+```bash
+python scripts/rotate_connection_key.py --old-key "$OLD_CONNECTION_ENC_KEY"
+# Update CONNECTION_ENC_KEY in .env with the printed NEW_CONNECTION_ENC_KEY, then restart:
+make prod-down && make prod-up
+```
+
+### Upgrade Procedure
+1. Back up state: `python scripts/backup_restore.py backup`.
+2. Pull new code & rebuild: `git pull && make prod-up`.
+3. Verify readiness: `make doctor` and `make prod-test`.

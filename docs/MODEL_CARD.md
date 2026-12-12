@@ -93,3 +93,19 @@ base_model = AutoModelForCausalLM.from_pretrained(base_model_name, device_map="a
 
 ### Private GGUF Serving
 To comply with the Qwen Research License, pre-quantized merged GGUF files should be maintained in a private Hugging Face repository and downloaded at container runtime via a scoped Space secret `HF_TOKEN`.
+
+---
+
+## Multi-DB Transpilation & Execution Benchmarks (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
+
+These measurements apply **strictly to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` via `llama_cpp`)**:
+
+| Benchmark | Sample Size (`n`) | SQLite Execution Accuracy (95% Wilson CI) | PostgreSQL Transpile + AST Valid | MySQL Transpile + AST Valid | Live PG/MySQL Container Execution | Source JSON |
+|---|---|---|---|---|---|---|
+| **Chinook** | `40` | **77.5%** (`31/40`, CI: `62.5% – 87.7%`) | `100.0%` (`40/40`) | `100.0%` (`40/40`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_latest.json`](../results/multidb_latest.json) |
+| **E-Commerce (5-table)** | `20` | **70.0%** (`14/20`, CI: `48.1% – 85.5%`) | `100.0%` (`20/20`) | `100.0%` (`20/20`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_business_latest.json`](../results/multidb_business_latest.json) |
+
+To measure live PostgreSQL and MySQL execution accuracy against running containers:
+```bash
+python scripts/eval_multidb.py --dataset tests/data/multidb_chinook_40.json --pg-url "$T2S_TEST_PG_URL" --mysql-url "$T2S_TEST_MYSQL_URL" --backend llama_cpp --seed 42
+```

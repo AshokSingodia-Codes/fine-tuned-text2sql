@@ -301,6 +301,16 @@ docker run -p 8000:7860 -e MODEL_BACKEND=mock -e ENV=development -e DISABLE_AUTH
 > **Container Verification Status:**
 > Docker execution is **not verified on the author's local Windows machine** because Docker is not installed on this host (`docker : The term 'docker' is not recognized`). Container builds, `docker-compose.prod.yml config`, and `/healthz` / `/ready` + multi-DB integration tests run in GitHub Actions CI.
 
+### Multi-DB Benchmark (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
+
+These numbers apply **only to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf`)**:
+- **Chinook (`n=40`, [`results/multidb_latest.json`](results/multidb_latest.json)):** SQLite EX **77.5%** (`31/40`, 95% Wilson CI `62.5% – 87.7%`), PostgreSQL & MySQL AST-valid transpilation **100.0%** (`40/40`). Live PG/MySQL execution accuracy: **NOT RUN** (requires live PG/MySQL containers).
+- **E-Commerce 5-table (`n=20`, [`results/multidb_business_latest.json`](results/multidb_business_latest.json)):** SQLite EX **70.0%** (`14/20`, 95% Wilson CI `48.1% – 85.5%`), PostgreSQL & MySQL AST-valid transpilation **100.0%** (`20/20`). Live PG/MySQL execution accuracy: **NOT RUN** (requires live PG/MySQL containers).
+- To run live PG/MySQL accuracy evaluation against containers:
+  ```bash
+  python scripts/eval_multidb.py --dataset tests/data/multidb_chinook_40.json --pg-url "$T2S_TEST_PG_URL" --mysql-url "$T2S_TEST_MYSQL_URL" --backend llama_cpp --seed 42
+  ```
+
 ---
 
 ## 8. Troubleshooting & Empirical Observations

@@ -138,3 +138,10 @@ prod-test:
 
 doctor:
 	t2s doctor
+	python scripts/ops_doctor.py
+
+backup:
+	python scripts/backup_restore.py backup
+
+restore:
+	python scripts/backup_restore.py restore --archive $(ARCHIVE)

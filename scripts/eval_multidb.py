@@ -51,10 +51,15 @@ def main() -> int:
     )
     parser.add_argument("--dataset", default="tests/data/multidb_chinook_40.json")
     parser.add_argument("--db", default="db/seeds/chinook.sqlite")
-    parser.add_argument("--backend", default="llama_cpp", choices=["auto", "llama_cpp", "mock"])
+    parser.add_argument(
+        "--backend",
+        default="llama_cpp",
+        choices=["auto", "llama_cpp", "openai_compat", "mock"],
+    )
     parser.add_argument("--model", default=None)
     parser.add_argument("--pg-url", default=os.getenv("T2S_TEST_PG_URL", ""))
     parser.add_argument("--mysql-url", default=os.getenv("T2S_TEST_MYSQL_URL", ""))
+    parser.add_argument("--out-prefix", default="multidb")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -163,7 +168,7 @@ def main() -> int:
         "model": getattr(svc.backend, "model_path", None) or svc.backend_name,
         "backend": svc.backend_name,
         "dataset": args.dataset,
-        "dataset_split": "chinook_multidb_40",
+        "dataset_split": Path(args.dataset).stem,
         "seed": args.seed,
         "date": now.isoformat(),
         "total": total,
@@ -195,8 +200,8 @@ def main() -> int:
 
     out_dir = Path("results")
     out_dir.mkdir(parents=True, exist_ok=True)
-    ts_path = out_dir / f"multidb_{ts}.json"
-    latest_path = out_dir / "multidb_latest.json"
+    ts_path = out_dir / f"{args.out_prefix}_{ts}.json"
+    latest_path = out_dir / f"{args.out_prefix}_latest.json"
     ts_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     latest_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(

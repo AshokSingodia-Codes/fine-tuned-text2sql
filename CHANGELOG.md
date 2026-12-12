@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.3.0] - 2026-12-12
+
+### Added
+- **Workbench UI & Connection Manager:** Left `SchemaTreeSidebar`, `ConnectionManagerModal` (PostgreSQL, MySQL/MariaDB, SQLite, TLS `ssl_mode` selector, Docker `host.docker.internal` hint), sortable/paginated `ResultTable` with CSV export, `LIMIT 100` truncation banner, query history, plain-English SQL explanation, restated question + tables-used + low-confidence cues, `EXPLAIN` cost guard, and local thumbs-down feedback.
+- **Encrypted Connection Storage & Security Hardening:** Fernet encryption at rest (`CONNECTION_ENC_KEY`), key rotation CLI (`scripts/rotate_connection_key.py`), strict SSRF checks (IPv4-mapped IPv6, decimal/hex/octal IPs, `do_connect` DNS rebinding guard, `169.254.0.0/16` block, `DB_HOST_ALLOWLIST`), rate-limited `/v1/connections/test`, `MAX_SAVED_CONNECTIONS`, and `sessionStorage` 30-min session TTL (`Lock` button, zero keys baked into JS bundle).
+- **Privacy & External Model Guard:** `ALLOW_EXTERNAL_MODEL=true` required for non-loopback `OPENAI_API_BASE` endpoints, prompt-privacy test proving zero row data is sent to LLMs, and `docs/SECURITY_MODEL.md`.
+- **Operations & Benchmarks:** `scripts/backup_restore.py`, `scripts/ops_doctor.py` (`make doctor`), `db/seeds/ecommerce.sqlite` + `tests/data/multidb_business_20.json` (`14/20 = 70.0%` SQLite EX, `20/20 = 100%` PG/MySQL transpilation), and Playwright E2E suite (`frontend/e2e/workbench.spec.js`) with screenshots.
+
 ## [Unreleased - `prod-readiness`]
 
 ### Added
