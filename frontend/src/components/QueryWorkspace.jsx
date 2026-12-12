@@ -33,7 +33,7 @@ const SAMPLE_QUESTIONS = {
   ],
 };
 
-export default function QueryWorkspace({ selectedDb, onExecute, loading }) {
+export default function QueryWorkspace({ selectedDb, onExecute, onCancel, loading }) {
   const [question, setQuestion] = useState(
     'How many artists are in the database?'
   );
@@ -89,7 +89,16 @@ export default function QueryWorkspace({ selectedDb, onExecute, loading }) {
           </div>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {loading && onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="btn-secondary !text-rose-600 !border-rose-200 hover:!bg-rose-50"
+            >
+              Cancel Query
+            </button>
+          )}
           <button
             type="submit"
             disabled={loading || !question.trim() || !selectedDb}

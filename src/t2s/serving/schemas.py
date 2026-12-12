@@ -17,6 +17,9 @@ class QueryRequest(BaseModel):
     n_samples: int = Field(
         default=5, ge=1, le=10, description="Number of candidate queries to generate for voting"
     )
+    client_request_id: Optional[str] = Field(
+        default=None, max_length=64, description="Optional client request ID for cancellation"
+    )
 
 
 class AttemptInfo(BaseModel):
@@ -65,6 +68,7 @@ class ConnectionPayload(BaseModel):
     username: str = ""
     password: str = ""
     ssl_mode: str = ""
+    sensitive_columns: List[str] = Field(default_factory=list)
 
 
 class ReadonlySQLRequest(BaseModel):

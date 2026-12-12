@@ -31,6 +31,8 @@ export default function App() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [history, setHistory] = useState([]);
+  const [abortCtrl, setAbortCtrl] = useState(null);
+  const [activeClientReqId, setActiveClientReqId] = useState('');
 
   const refreshDatabases = async () => {
     try {
@@ -70,7 +72,24 @@ export default function App() {
     clearSessionSecrets();
   };
 
+  const handleCancelQuery = async () => {
+    if (abortCtrl) abortCtrl.abort();
+    if (activeClientReqId) {
+      try {
+        const headers = apiKey ? { 'X-API-Key': apiKey } : {};
+        await axios.post(`${API_BASE}/v1/query/${encodeURIComponent(activeClientReqId)}/cancel`, {}, { headers });
+      } catch {
+        // Best effort cancel
+      }
+    }
+    setLoading(false);
+  };
+
   const handleExecuteQuery = async (question) => {
+    const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const ctrl = new AbortController();
+    setAbortCtrl(ctrl);
+    setActiveClientReqId(reqId);
     setLoading(true);
     setQueryResult(null);
     try {
@@ -83,8 +102,9 @@ export default function App() {
           include_sample_rows: includeSamples,
           enable_consensus: enableConsensus,
           n_samples: 5,
+          client_request_id: reqId,
         },
-        { headers }
+        { headers, signal: ctrl.signal }
       );
       setQueryResult(res.data);
       setHistory((prev) => [
@@ -184,6 +204,7 @@ export default function App() {
               <QueryWorkspace
                 selectedDb={selectedDb}
                 onExecute={handleExecuteQuery}
+                onCancel={handleCancelQuery}
                 loading={loading}
               />
               {queryResult && (
