@@ -9,7 +9,12 @@ import pytest
 
 from t2s.db.adapters.base import DatabaseAdapter
 from t2s.db.adapters.sql_transpile import validate_sql_for_dialect
-from t2s.db.adapters.sqlalchemy_adapter import MySQLAdapter, PostgresAdapter, scrub_dsn_credentials
+from t2s.db.adapters.sqlalchemy_adapter import (
+    MySQLAdapter,
+    PostgresAdapter,
+    SQLAlchemyAdapter,
+    scrub_dsn_credentials,
+)
 from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
 from t2s.serving.service import Text2SQLService
 from t2s.write.coordinator import WriteCoordinator
@@ -72,9 +77,10 @@ def test_multidb_integration_sqlite(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     _run_10_demo_and_write_suite(adapter, tmp_path)
 
 
-def _verify_readonly_role_and_validator(ro_adapter: DatabaseAdapter, ro_password: str) -> None:
+def _verify_readonly_role_and_validator(ro_adapter: SQLAlchemyAdapter, ro_password: str) -> None:
     """Prove SELECT works, validator blocks DML/DDL, DB role blocks DML/DDL, and no creds leak."""
     from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
 
     q_tbl = "`Artist`" if ro_adapter.dialect == "mysql" else '"Artist"'
     q_col = "`Name`" if ro_adapter.dialect == "mysql" else '"Name"'
@@ -89,22 +95,25 @@ def _verify_readonly_role_and_validator(ro_adapter: DatabaseAdapter, ro_password
         f"DELETE FROM {q_tbl} WHERE {q_pk} = 1;",
         f"DROP TABLE {q_tbl};",
     ]
+    engine = ro_adapter.get_engine()
+    checked_count = 0
     for stmt in dangerous_stmts:
         verdict = validate_sql_for_dialect(stmt, dialect=ro_adapter.dialect)
         assert not verdict.allowed, f"Validator failed to block {stmt}"
 
         ro_res = ro_adapter.execute_read(stmt)
-        assert not ro_res.success
+        assert not ro_res.success, f"execute_read unexpectedly succeeded for {stmt}"
         assert ro_password not in (ro_res.error or "")
 
         # Bypass validator AND execute_read to prove the DB read-only role itself rejects DML/DDL.
-        engine = ro_adapter._get_engine()  # type: ignore[attr-defined]
-        with pytest.raises(Exception) as exc_info:
+        with pytest.raises(SQLAlchemyError) as exc_info:
             with engine.begin() as conn:
                 conn.execute(text(stmt))
         assert ro_password not in scrub_dsn_credentials(str(exc_info.value))
+        checked_count += 1
 
-    assert ro_password not in str(ro_adapter.safe_metadata())
+    assert checked_count == 4
+    assert ro_password not in repr({k: v for k, v in ro_adapter.__dict__.items() if k != "engine"})
 
 
 @pytest.mark.integration

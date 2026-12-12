@@ -181,6 +181,10 @@ class SQLAlchemyAdapter(DatabaseAdapter):
     def db_id(self) -> str:
         return self._db_id
 
+    def get_engine(self) -> Any:
+        """Return the underlying SQLAlchemy Engine instance."""
+        return self.engine
+
     def introspect_schema(self) -> SchemaModel:
         from sqlalchemy import inspect, text
 
