@@ -140,7 +140,7 @@ jobs:
           docker compose -f docker-compose.prod.yml config -q
           rm -f .env
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Build Docker Image
         run: docker build -t text2sql-assistant:test .
       - name: Run Container Smoke Test
