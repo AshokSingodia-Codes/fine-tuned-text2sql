@@ -124,6 +124,15 @@ class OpenAICompatBackend(BaseBackend):
     ) -> None:
         raw_base = api_base or os.getenv("OPENAI_API_BASE") or "http://localhost:8001/v1"
         self.api_base = raw_base.rstrip("/")
+        from urllib.parse import urlparse
+
+        parsed_host = (urlparse(self.api_base).hostname or "").lower()
+        allow_external = os.getenv("ALLOW_EXTERNAL_MODEL", "false").strip().lower() == "true"
+        if parsed_host not in ("localhost", "127.0.0.1", "::1", "llm") and not allow_external:
+            raise RuntimeError(
+                f"External model endpoint '{self.api_base}' is blocked by default for privacy. "
+                "Set ALLOW_EXTERNAL_MODEL=true to allow sending schema DDL to an external model server."
+            )
         self.api_key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
         self.model = model or os.getenv("OPENAI_MODEL") or "default"
         self.max_tokens = max_tokens

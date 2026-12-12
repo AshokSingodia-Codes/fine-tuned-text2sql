@@ -130,7 +130,7 @@ def _get_model_mode() -> str:
 
     raw_base = os.getenv("OPENAI_API_BASE", "http://localhost:8001/v1")
     host = (urlparse(raw_base).hostname or "localhost").lower()
-    return "local" if host in ("localhost", "127.0.0.1", "::1") else "external"
+    return "local" if host in ("localhost", "127.0.0.1", "::1", "llm") else "external"
 
 
 # Concurrency semaphore & bounded queue control
