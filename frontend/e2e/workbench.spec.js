@@ -116,6 +116,9 @@ test('Workbench PG & MySQL live container E2E (runs when T2S_TEST_PG_URL/MYSQL_U
     await page.getByLabel('Password', { exact: true }).fill(decodeURIComponent(u.password));
     await page.getByRole('button', { name: /Test Connection/i }).click();
     await expect(page.getByText(/Read-Only Account Recommended:/i)).toBeVisible({ timeout: 15_000 });
+    if (dbType === 'postgres') {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'workbench_pg_warning.png') });
+    }
     await page.getByRole('button', { name: /Save & Connect/i }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
   }

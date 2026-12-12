@@ -58,7 +58,7 @@ echo "8. Verifying internal llm/DB ports are NOT exposed on host..."
 ! curl -sf http://localhost:8001/v1/models >/dev/null 2>&1
 
 echo "9. Verifying destructive SQL query blocked..."
-DROP_RES="$(curl -sk -X POST "${BASE_HTTPS}/v1/query" -H "X-API-Key: ${API_KEY}" -H 'Content-Type: application/json' -d '{"db_id":"chinook","question":"DROP TABLE Album;"}')"
+DROP_RES="$(curl -sk -X POST "${BASE_HTTPS}/v1/sql/validate" -H "X-API-Key: ${API_KEY}" -H 'Content-Type: application/json' -d '{"sql":"DROP TABLE Album;"}')"
 echo "${DROP_RES}" | grep -q '"allowed":false'
 
 echo "10. Verifying graceful SIGTERM shutdown..."
