@@ -28,8 +28,8 @@ dependencies = [
 [project.optional-dependencies]
 model = [
     "huggingface_hub>=0.23.0",
-    "llama-cpp-python>=0.3.0,<=0.3.19; sys_platform == 'win32'",
-    "llama-cpp-python>=0.3.0; sys_platform != 'win32'",
+    "llama-cpp-python<=0.3.38,>=0.3.38; sys_platform == 'win32'",
+    "llama-cpp-python>=0.3.38; sys_platform != 'win32'",
 ]
 postgres = [
     "sqlalchemy>=2.0.0",
