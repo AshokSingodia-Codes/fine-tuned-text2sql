@@ -64,7 +64,9 @@ def _ip_allowed_by_ssrf_policy(
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
     allow_public: bool,
 ) -> Tuple[bool, str]:
-    """Check a single IP against link-local/metadata block and private/loopback default."""
+    """Check a single IP (unwrapping IPv4-mapped IPv6) against SSRF policy."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
     if ip.is_link_local:
         return False, f"Link-local / cloud metadata IP '{ip}' is blocked by SSRF policy."
     if ip.is_multicast or ip.is_unspecified:
@@ -75,6 +77,45 @@ def _ip_allowed_by_ssrf_policy(
             f"Public host IP '{ip}' is blocked by default. Set ALLOW_PUBLIC_DB_HOSTS=true to allow external database hosts.",
         )
     return True, ""
+
+
+def _parse_numeric_or_literal_ip(
+    host: str,
+) -> Optional[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Parse standard, IPv4-mapped IPv6, decimal, hex, or octal IPv4 host representations."""
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    # Single integer form (decimal e.g. 2852039166, hex e.g. 0xa9fea9fe, octal e.g. 025177524776)
+    if re.fullmatch(r"(?:0[xX][0-9a-fA-F]+|0[0-7]+|[0-9]+)", host):
+        try:
+            val = int(host, 0)
+            if 0 <= val <= 0xFFFFFFFF:
+                return ipaddress.IPv4Address(val)
+        except ValueError:
+            pass
+    # Dotted hex/octal segments (e.g. 0x7f.0.0.1, 0251.0376.0251.0376)
+    if "." in host and all(
+        re.fullmatch(r"(?:0[xX][0-9a-fA-F]+|[0-9]+)", p) for p in host.split(".")
+    ):
+        parts = host.split(".")
+        if len(parts) == 4:
+            try:
+                octets: List[int] = []
+                for p in parts:
+                    v = (
+                        int(p, 16)
+                        if p.lower().startswith("0x")
+                        else int(p, 8 if p.startswith("0") and len(p) > 1 else 10)
+                    )
+                    if not (0 <= v <= 255):
+                        raise ValueError("octet out of range")
+                    octets.append(v)
+                return ipaddress.IPv4Address(".".join(str(o) for o in octets))
+            except ValueError:
+                pass
+    return None
 
 
 def _matches_allowlist(
@@ -99,20 +140,61 @@ def _matches_allowlist(
     return False
 
 
+def validate_connection_inputs(
+    db_type: str,
+    host: str,
+    port: Optional[int],
+    database: str,
+    ssl_mode: str = "",
+) -> None:
+    """Validate host, port, database name, and ssl_mode before building DSN."""
+    kind = db_type.strip().lower()
+    if kind not in ("sqlite", "postgres", "postgresql", "mysql", "mariadb"):
+        raise ConnectionConfigError(
+            f"Unsupported database type '{db_type}'. Use sqlite, postgres, or mysql."
+        )
+    if not database or not database.strip():
+        raise ConnectionConfigError("Database name or path is required.")
+    if kind != "sqlite":
+        if len(database.strip()) > 128 or any(
+            c in database for c in (";", "?", "&", "\n", "\r", "\x00")
+        ):
+            raise ConnectionConfigError("Invalid database name characters or length.")
+        h = (host or "").strip()
+        if (
+            not h
+            or len(h) > 253
+            or any(c in h for c in ("@", "://", "/", "?", "#", ";", " ", "\n", "\r", "\x00"))
+        ):
+            raise SSRFProtectionError("Invalid database host format.")
+        if port is not None and not (1 <= int(port) <= 65535):
+            raise ConnectionConfigError("Port must be between 1 and 65535.")
+        norm_ssl = (ssl_mode or "").strip().lower()
+        if norm_ssl and norm_ssl not in ("require", "verify-ca", "verify-full"):
+            raise ConnectionConfigError(
+                "ssl_mode must be empty, 'require', 'verify-ca', or 'verify-full'."
+            )
+
+
 def validate_db_host(host: str) -> List[str]:
     """Validate database host against SSRF rules, metadata IPs, and optional DB_HOST_ALLOWLIST."""
     cleaned = (host or "").strip()
     if not cleaned:
         raise SSRFProtectionError("Database host is required.")
+    if len(cleaned) > 253 or any(
+        c in cleaned for c in ("@", "://", "/", "?", "#", ";", " ", "\n", "\r", "\x00")
+    ):
+        raise SSRFProtectionError("Invalid database host format.")
 
     allow_public = os.getenv("ALLOW_PUBLIC_DB_HOSTS", "false").strip().lower() == "true"
     raw_allowlist = os.getenv("DB_HOST_ALLOWLIST", "").strip()
     allowlist = [x.strip() for x in raw_allowlist.split(",") if x.strip()] if raw_allowlist else []
 
     resolved_ips: List[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
-    try:
-        resolved_ips.append(ipaddress.ip_address(cleaned))
-    except ValueError:
+    literal_ip = _parse_numeric_or_literal_ip(cleaned)
+    if literal_ip is not None:
+        resolved_ips.append(literal_ip)
+    else:
         try:
             infos = socket.getaddrinfo(cleaned, None, proto=socket.IPPROTO_TCP)
             for info in infos:
@@ -121,7 +203,6 @@ def validate_db_host(host: str) -> List[str]:
                 if ip_obj not in resolved_ips:
                     resolved_ips.append(ip_obj)
         except OSError as exc:
-            # If allowlisted explicitly by hostname (e.g., offline unit test), defer to driver/caller
             if allowlist and _matches_allowlist(cleaned, [], allowlist):
                 return []
             raise SSRFProtectionError(
@@ -179,8 +260,10 @@ def build_adapter_from_fields(
     database: str = "",
     username: str = "",
     password: str = "",
+    ssl_mode: str = "",
 ) -> DatabaseAdapter:
     """Instantiate a DatabaseAdapter for sqlite, postgres, or mysql after validating host."""
+    validate_connection_inputs(db_type, host=host, port=port, database=database, ssl_mode=ssl_mode)
     kind = db_type.strip().lower()
     if kind == "sqlite":
         resolved = resolve_database(database)
@@ -190,10 +273,15 @@ def build_adapter_from_fields(
     url = build_connection_url(
         kind, host=host, port=port, database=database, username=username, password=password
     )
+    host_check = lambda: validate_db_host(host)  # noqa: E731
     if kind in ("postgres", "postgresql"):
-        return PostgresAdapter(url=url, db_id=conn_id)
+        return PostgresAdapter(
+            url=url, db_id=conn_id, ssl_mode=ssl_mode or None, host_validator=host_check
+        )
     if kind in ("mysql", "mariadb"):
-        return MySQLAdapter(url=url, db_id=conn_id)
+        return MySQLAdapter(
+            url=url, db_id=conn_id, ssl_mode=ssl_mode or None, host_validator=host_check
+        )
     raise ConnectionConfigError(f"Unsupported database type '{db_type}'.")
 
 
@@ -361,6 +449,7 @@ class ConnectionManager:
             "port": record.get("port", 0),
             "database": record.get("database", ""),
             "username": record.get("username", ""),
+            "ssl_mode": record.get("ssl_mode", ""),
             "can_write": bool(record.get("can_write", False)),
             "privilege_warning": record.get("privilege_warning"),
             "created_at": record.get("created_at", ""),
@@ -387,11 +476,18 @@ class ConnectionManager:
         password: str = "",
         can_write: bool = False,
         privilege_warning: Optional[str] = None,
+        ssl_mode: str = "",
     ) -> Dict[str, Any]:
         """Encrypt password and persist connection record."""
+        max_conns = int(os.getenv("MAX_SAVED_CONNECTIONS", "20"))
+        records = self._read_all()
+        if len(records) >= max_conns:
+            raise ConnectionConfigError(
+                f"Maximum saved connections limit ({max_conns}) reached. Delete an unused connection first."
+            )
+
         slug_base = re.sub(r"[^a-zA-Z0-9_-]", "_", (name or database or db_type).strip())[:48]
         conn_id = slug_base.strip("_") or "db_conn"
-        records = self._read_all()
         if conn_id in records:
             idx = 2
             while f"{conn_id}_{idx}" in records:
@@ -419,6 +515,7 @@ class ConnectionManager:
             "port": eff_port,
             "database": database.strip(),
             "username": username.strip(),
+            "ssl_mode": (ssl_mode or "").strip().lower(),
             "encrypted_password": enc_pw,
             "can_write": bool(can_write),
             "privilege_warning": privilege_warning,
@@ -427,6 +524,25 @@ class ConnectionManager:
         records[conn_id] = record
         self._write_all(records)
         return self._public_view(record)
+
+    def rotate_encryption_key(self, old_key: str, new_key: str) -> int:
+        """Re-encrypt all stored connection passwords from old_key to new_key."""
+        try:
+            old_f = Fernet(old_key.strip().encode("utf-8"))
+            new_f = Fernet(new_key.strip().encode("utf-8"))
+        except Exception as exc:
+            raise ConnectionConfigError(f"Invalid Fernet key during rotation: {exc}") from exc
+
+        records = self._read_all()
+        rotated = 0
+        for rec in records.values():
+            tok = rec.get("encrypted_password", "")
+            if tok:
+                plain = old_f.decrypt(tok.encode("utf-8"))
+                rec["encrypted_password"] = new_f.encrypt(plain).decode("utf-8")
+                rotated += 1
+        self._write_all(records)
+        return rotated
 
     def delete_connection(self, conn_id: str) -> bool:
         """Delete a saved connection by ID."""
@@ -452,6 +568,7 @@ class ConnectionManager:
                     database=rec.get("database", ""),
                     username=rec.get("username", ""),
                     password=pw,
+                    ssl_mode=rec.get("ssl_mode", ""),
                 )
                 loaded.append((conn_id, adapter))
             except Exception as exc:

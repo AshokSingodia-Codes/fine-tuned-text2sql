@@ -153,6 +153,8 @@ class SQLAlchemyAdapter(DatabaseAdapter):
         password: Optional[str] = None,
         db_id: Optional[str] = None,
         engine: Any = None,
+        ssl_mode: Optional[str] = None,
+        host_validator: Optional[Any] = None,
     ) -> None:
         dialect, sa_url = _build_sqlalchemy_url(url, password=password)
         self._dialect = dialect
@@ -163,6 +165,13 @@ class SQLAlchemyAdapter(DatabaseAdapter):
             self.engine = engine
         else:
             sa = _require_sqlalchemy_and_driver(dialect)
+            connect_args: Dict[str, Any] = {}
+            norm_ssl = (ssl_mode or "").strip().lower()
+            if norm_ssl in ("require", "verify-ca", "verify-full"):
+                if dialect == "postgres":
+                    connect_args["sslmode"] = norm_ssl
+                elif dialect == "mysql":
+                    connect_args["ssl"] = {"check_hostname": norm_ssl == "verify-full"}
             self.engine = sa.create_engine(
                 sa_url,
                 pool_pre_ping=True,
@@ -170,8 +179,16 @@ class SQLAlchemyAdapter(DatabaseAdapter):
                 max_overflow=5,
                 pool_timeout=10,
                 pool_recycle=1800,
+                connect_args=connect_args,
                 future=True,
             )
+            if host_validator is not None:
+
+                @sa.event.listens_for(self.engine, "do_connect")
+                def _validate_before_connect(
+                    _dialect: Any, _conn_rec: Any, _cargs: Any, _cparams: Any
+                ) -> None:
+                    host_validator()
 
     @property
     def dialect(self) -> str:
@@ -339,8 +356,17 @@ class PostgresAdapter(SQLAlchemyAdapter):
         password: Optional[str] = None,
         db_id: Optional[str] = None,
         engine: Any = None,
+        ssl_mode: Optional[str] = None,
+        host_validator: Optional[Any] = None,
     ) -> None:
-        super().__init__(url=url, password=password, db_id=db_id, engine=engine)
+        super().__init__(
+            url=url,
+            password=password,
+            db_id=db_id,
+            engine=engine,
+            ssl_mode=ssl_mode,
+            host_validator=host_validator,
+        )
 
 
 class MySQLAdapter(SQLAlchemyAdapter):
@@ -352,5 +378,14 @@ class MySQLAdapter(SQLAlchemyAdapter):
         password: Optional[str] = None,
         db_id: Optional[str] = None,
         engine: Any = None,
+        ssl_mode: Optional[str] = None,
+        host_validator: Optional[Any] = None,
     ) -> None:
-        super().__init__(url=url, password=password, db_id=db_id, engine=engine)
+        super().__init__(
+            url=url,
+            password=password,
+            db_id=db_id,
+            engine=engine,
+            ssl_mode=ssl_mode,
+            host_validator=host_validator,
+        )

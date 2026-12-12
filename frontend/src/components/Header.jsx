@@ -5,7 +5,7 @@ import axios from 'axios';
 /* global __API_BASE__ */
 const API_BASE = typeof __API_BASE__ !== 'undefined' ? __API_BASE__ : '';
 
-export default function Header({ apiKey = '', onApiKeyChange }) {
+export default function Header({ apiKey = '', onApiKeyChange, onLockSession }) {
   const [status, setStatus] = useState({
     health: 'checking',
     ready: 'checking',
@@ -73,14 +73,26 @@ export default function Header({ apiKey = '', onApiKeyChange }) {
         {/* Status + API Key + GitHub */}
         <div className="flex items-center gap-3">
           {status.authRequired && onApiKeyChange && (
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => onApiKeyChange(e.target.value)}
-              placeholder="X-API-Key"
-              title="Server requires X-API-Key (default: demo-secret-key)"
-              className="hidden md:block w-36 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
-            />
+            <div className="hidden md:flex items-center gap-1.5">
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => onApiKeyChange(e.target.value)}
+                placeholder="X-API-Key"
+                aria-label="API Key"
+                title="Enter your session X-API-Key (expires after 30 minutes)"
+                className="w-36 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              />
+              {onLockSession && apiKey && (
+                <button
+                  type="button"
+                  onClick={onLockSession}
+                  className="px-2 py-1 text-[11px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                >
+                  Lock
+                </button>
+              )}
+            </div>
           )}
           {/* API status */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200 text-xs">

@@ -116,3 +116,39 @@ export function loadLocalFeedback(storage = null) {
     return [];
   }
 }
+
+export const SESSION_TTL_MS = 30 * 60 * 1000;
+
+export function setSessionSecret(key, value, storage = null, now = Date.now(), ttlMs = SESSION_TTL_MS) {
+  const target = storage || (typeof window !== 'undefined' ? window.sessionStorage : null);
+  if (!target) return;
+  if (!value) {
+    target.removeItem(key);
+    target.removeItem(`${key}_exp`);
+    return;
+  }
+  target.setItem(key, value);
+  target.setItem(`${key}_exp`, String(now + ttlMs));
+}
+
+export function getSessionSecret(key, storage = null, now = Date.now()) {
+  const target = storage || (typeof window !== 'undefined' ? window.sessionStorage : null);
+  if (!target) return '';
+  const val = target.getItem(key) || '';
+  const exp = Number(target.getItem(`${key}_exp`) || '0');
+  if (!val || (exp > 0 && now > exp)) {
+    target.removeItem(key);
+    target.removeItem(`${key}_exp`);
+    return '';
+  }
+  return val;
+}
+
+export function clearSessionSecrets(keys = ['t2s_api_key', 't2s_admin_key'], storage = null) {
+  const target = storage || (typeof window !== 'undefined' ? window.sessionStorage : null);
+  if (!target) return;
+  for (const k of keys) {
+    target.removeItem(k);
+    target.removeItem(`${k}_exp`);
+  }
+}

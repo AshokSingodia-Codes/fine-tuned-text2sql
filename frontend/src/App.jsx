@@ -8,6 +8,7 @@ import RedTeamLab from './components/RedTeamLab';
 import MetricsDashboard from './components/MetricsDashboard';
 import SchemaTreeSidebar from './components/SchemaTreeSidebar';
 import ConnectionManagerModal from './components/ConnectionManagerModal';
+import { clearSessionSecrets, getSessionSecret, setSessionSecret } from './utils/workbenchUtils';
 import { MessageSquare, ShieldAlert, BarChart3, History, AlertTriangle, Code } from 'lucide-react';
 import axios from 'axios';
 
@@ -20,8 +21,8 @@ export default function App() {
   const [selectedDb, setSelectedDb] = useState('');
   const [includeSamples, setIncludeSamples] = useState(false);
   const [enableConsensus, setEnableConsensus] = useState(false);
-  const [apiKey, setApiKey] = useState(() => window.sessionStorage.getItem('t2s_api_key') || '');
-  const [adminKey, setAdminKey] = useState(() => window.sessionStorage.getItem('t2s_admin_key') || '');
+  const [apiKey, setApiKey] = useState(() => getSessionSecret('t2s_api_key'));
+  const [adminKey, setAdminKey] = useState(() => getSessionSecret('t2s_admin_key'));
   const [activeTab, setActiveTab] = useState('workspace');
   const [loading, setLoading] = useState(false);
   const [queryResult, setQueryResult] = useState(null);
@@ -55,20 +56,18 @@ export default function App() {
 
   const handleAdminKeyChange = (val) => {
     setAdminKey(val);
-    if (val) {
-      window.sessionStorage.setItem('t2s_admin_key', val);
-    } else {
-      window.sessionStorage.removeItem('t2s_admin_key');
-    }
+    setSessionSecret('t2s_admin_key', val);
   };
 
   const handleApiKeyChange = (val) => {
     setApiKey(val);
-    if (val) {
-      window.sessionStorage.setItem('t2s_api_key', val);
-    } else {
-      window.sessionStorage.removeItem('t2s_api_key');
-    }
+    setSessionSecret('t2s_api_key', val);
+  };
+
+  const handleLockSession = () => {
+    setApiKey('');
+    setAdminKey('');
+    clearSessionSecrets();
   };
 
   const handleExecuteQuery = async (question) => {
@@ -121,7 +120,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <Header apiKey={apiKey} onApiKeyChange={handleApiKeyChange} />
+      <Header apiKey={apiKey} onApiKeyChange={handleApiKeyChange} onLockSession={handleLockSession} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
 

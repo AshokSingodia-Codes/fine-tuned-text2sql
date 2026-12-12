@@ -20,6 +20,7 @@ export default function ConnectionManagerModal({
     database: '',
     username: '',
     password: '',
+    ssl_mode: '',
   });
   const [saved, setSaved] = useState([]);
   const [testResult, setTestResult] = useState(null);
@@ -63,6 +64,7 @@ export default function ConnectionManagerModal({
     database: form.database.trim(),
     username: form.db_type === 'sqlite' ? '' : form.username.trim(),
     password: form.db_type === 'sqlite' ? '' : form.password,
+    ssl_mode: form.db_type === 'sqlite' ? '' : form.ssl_mode,
   });
 
   const handleTest = async () => {
@@ -232,8 +234,23 @@ export default function ConnectionManagerModal({
             )}
           </div>
 
+          {form.db_type !== 'sqlite' && (
+            <label className="block text-xs font-medium text-slate-700">
+              TLS / SSL Mode
+              <select
+                value={form.ssl_mode}
+                onChange={(e) => setForm({ ...form, ssl_mode: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs bg-white"
+              >
+                <option value="">Default (prefer TLS if supported)</option>
+                <option value="require">Require TLS (sslmode=require)</option>
+                <option value="verify-full">Verify Certificate & Hostname (sslmode=verify-full)</option>
+              </select>
+            </label>
+          )}
+
           <label className="block text-xs font-medium text-slate-700">
-            Admin Key (required only when ENV=production)
+            Admin Key (required only when ENV=production; stored in sessionStorage for 30 min)
             <input
               type="password"
               value={adminKey}

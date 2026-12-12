@@ -35,6 +35,7 @@ from t2s.serving.connections import (
 from t2s.serving.explain import (
     check_explain_cost_for_adapter,
     check_explain_cost_for_sqlite,
+    compute_answer_trust,
     explain_sql_plain_english,
 )
 from t2s.serving.metrics import (
@@ -45,7 +46,7 @@ from t2s.serving.metrics import (
     RETRY_COUNT,
     get_prometheus_metrics,
 )
-from t2s.serving.ratelimit import default_rate_limiter
+from t2s.serving.ratelimit import RateLimiter, default_rate_limiter
 from t2s.serving.schemas import (
     ConnectionPayload,
     FeedbackRequest,
@@ -363,12 +364,18 @@ def list_connections(_admin: str = Depends(verify_admin_key)) -> Dict[str, Any]:
     return {"connections": connection_manager.list_connections()}
 
 
+connection_test_rate_limiter = RateLimiter(requests_per_minute=10)
+
+
 @app.post("/v1/connections/test", tags=["Connections"])
 def test_connection(
     req: ConnectionPayload,
+    request: Request,
     _admin: str = Depends(verify_admin_key),
 ) -> Dict[str, Any]:
     """Test a DB connection, inspect write privileges, and return a Docker localhost hint if needed."""
+    client_ip = request.client.host if request.client else "unknown"
+    connection_test_rate_limiter.check_rate_limit(f"conn_test:{client_ip}")
     docker_hint = get_docker_localhost_hint(req.host)
     try:
         adapter = build_adapter_from_fields(
@@ -379,6 +386,7 @@ def test_connection(
             database=req.database,
             username=req.username,
             password=req.password,
+            ssl_mode=req.ssl_mode,
         )
         schema = adapter.introspect_schema()
         can_write, privilege_warning = inspect_account_privileges(adapter)
@@ -410,9 +418,12 @@ def test_connection(
 @app.post("/v1/connections", tags=["Connections"])
 def create_connection(
     req: ConnectionPayload,
+    request: Request,
     _admin: str = Depends(verify_admin_key),
 ) -> Dict[str, Any]:
     """Validate, encrypt, test, save, and register a new database connection."""
+    client_ip = request.client.host if request.client else "unknown"
+    connection_test_rate_limiter.check_rate_limit(f"conn_create:{client_ip}")
     docker_hint = get_docker_localhost_hint(req.host)
     try:
         adapter = build_adapter_from_fields(
@@ -423,6 +434,7 @@ def create_connection(
             database=req.database,
             username=req.username,
             password=req.password,
+            ssl_mode=req.ssl_mode,
         )
         schema = adapter.introspect_schema()
         can_write, privilege_warning = inspect_account_privileges(adapter)
@@ -436,6 +448,7 @@ def create_connection(
             password=req.password,
             can_write=can_write,
             privilege_warning=privilege_warning,
+            ssl_mode=req.ssl_mode,
         )
         service.db_registry.register_adapter(saved["id"], adapter)
         return {
@@ -692,9 +705,16 @@ async def query_text2sql(
             res.get("truncated") or res.get("row_count", 0) >= service.policy.max_row_limit
         )
         if res.get("allowed") and res.get("sql"):
-            res["explanation"] = explain_sql_plain_english(
-                res["sql"], dialect=res.get("dialect", "sqlite")
+            dialect_str = res.get("dialect", "sqlite")
+            res["explanation"] = explain_sql_plain_english(res["sql"], dialect=dialect_str)
+            trust = compute_answer_trust(
+                question=res["question"],
+                sql=res["sql"],
+                dialect=dialect_str,
+                retried=bool(res.get("retried")),
+                consensus_score=res.get("consensus_score"),
             )
+            res.update(trust)
             adapter_obj = service.db_registry.get_adapter(req.db_id)
             if adapter_obj is not None:
                 res["explain_warning"] = check_explain_cost_for_adapter(adapter_obj, res["sql"])

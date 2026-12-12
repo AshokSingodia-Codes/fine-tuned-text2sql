@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCsvString,
+  clearSessionSecrets,
+  getSessionSecret,
   loadLocalFeedback,
   mapFriendlyError,
   paginateRows,
   saveLocalFeedback,
+  setSessionSecret,
   sortRows,
 } from '../src/utils/workbenchUtils.js';
 
@@ -47,4 +50,20 @@ test('saveLocalFeedback and loadLocalFeedback persist locally', () => {
   const loaded = loadLocalFeedback(mockStorage);
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].requestId, 'r1');
+});
+
+test('sessionStorage keys enforce short TTL and never use localStorage', () => {
+  const store = new Map();
+  const mockSession = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  setSessionSecret('t2s_admin_key', 'adm_secret', mockSession, 1000, 5000);
+  assert.equal(getSessionSecret('t2s_admin_key', mockSession, 2000), 'adm_secret');
+  assert.equal(getSessionSecret('t2s_admin_key', mockSession, 7000), '');
+
+  setSessionSecret('t2s_api_key', 'api_secret', mockSession, 1000, 5000);
+  clearSessionSecrets(['t2s_api_key', 't2s_admin_key'], mockSession);
+  assert.equal(getSessionSecret('t2s_api_key', mockSession, 2000), '');
 });

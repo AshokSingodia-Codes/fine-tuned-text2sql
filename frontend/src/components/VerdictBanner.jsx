@@ -20,7 +20,19 @@ export default function VerdictBanner({ result }) {
   const [feedbackSaved, setFeedbackSaved] = useState(false);
 
   if (!result) return null;
-  const { allowed, reasons, sql, timings_ms, retried, explanation, explain_warning } = result;
+  const {
+    allowed,
+    reasons,
+    sql,
+    timings_ms,
+    retried,
+    explanation,
+    explain_warning,
+    restated_question,
+    tables_used,
+    low_confidence,
+    confidence_reason,
+  } = result;
   const friendlyErr = !allowed ? mapFriendlyError(reasons, result.statusCode) : null;
 
   const copySQL = () => sql && navigator.clipboard.writeText(sql);
@@ -98,6 +110,16 @@ export default function VerdictBanner({ result }) {
         )}
       </div>
 
+      {/* ── Low-Confidence Cue ────────────────────── */}
+      {allowed && low_confidence && (
+        <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <strong>Low confidence:</strong> {confidence_reason || 'Review the generated SQL carefully before trusting this answer.'}
+          </div>
+        </div>
+      )}
+
       {/* ── EXPLAIN Cost Guard Warning ─────────────── */}
       {explain_warning && (
         <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-800 flex items-start gap-2">
@@ -109,10 +131,25 @@ export default function VerdictBanner({ result }) {
       {/* ── Plain-English Explanation & Trust Notice ─ */}
       {allowed && (
         <div className="card p-4 space-y-2 bg-slate-50/70">
-          {explanation && (
+          {restated_question && (
+            <p className="text-xs text-slate-700">
+              <strong className="text-slate-900">Restated:</strong> {restated_question}
+            </p>
+          )}
+          {!restated_question && explanation && (
             <p className="text-xs text-slate-700">
               <strong className="text-slate-900">What this query did:</strong> {explanation}
             </p>
+          )}
+          {tables_used?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-slate-500 font-medium">Tables used:</span>
+              {tables_used.map((t) => (
+                <span key={t} className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-mono">
+                  {t}
+                </span>
+              ))}
+            </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
             <span className="flex items-center gap-1">

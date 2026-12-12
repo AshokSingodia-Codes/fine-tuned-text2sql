@@ -50,6 +50,10 @@ class QueryResponse(BaseModel):
     explain_warning: Optional[str] = None
     row_cap_hit: bool = False
     model_mode: str = "local"
+    restated_question: str = ""
+    tables_used: List[str] = Field(default_factory=list)
+    low_confidence: bool = False
+    confidence_reason: Optional[str] = None
 
 
 class ConnectionPayload(BaseModel):
@@ -60,6 +64,7 @@ class ConnectionPayload(BaseModel):
     database: str = Field(..., min_length=1, max_length=256)
     username: str = ""
     password: str = ""
+    ssl_mode: str = ""
 
 
 class ReadonlySQLRequest(BaseModel):

@@ -60,6 +60,59 @@ def explain_sql_plain_english(sql: str, dialect: str = "sqlite") -> str:
     return "; ".join(parts) + "."
 
 
+def extract_tables_used(sql: str, dialect: str = "sqlite") -> List[str]:
+    """Extract unique table names referenced in a SQL query."""
+    if not sql or not sql.strip():
+        return []
+    sg_dialect = (
+        "postgres" if dialect == "postgres" else "mysql" if dialect == "mysql" else "sqlite"
+    )
+    try:
+        parsed = sqlglot.parse_one(sql, read=sg_dialect)
+    except Exception:
+        return []
+    tables: List[str] = []
+    for tbl in parsed.find_all(exp.Table):
+        if tbl.name and tbl.name not in tables:
+            tables.append(tbl.name)
+    return tables
+
+
+def compute_answer_trust(
+    question: str,
+    sql: str,
+    dialect: str = "sqlite",
+    retried: bool = False,
+    consensus_score: Optional[str] = None,
+) -> dict[str, Any]:
+    """Build restated question, tables used, and low-confidence cues for UI trust."""
+    tables = extract_tables_used(sql, dialect=dialect)
+    explanation = explain_sql_plain_english(sql, dialect=dialect)
+    restated = (
+        f'Question: "{question.strip()}" -> {explanation}'
+        if explanation
+        else f'Question: "{question.strip()}"'
+    )
+    reasons: List[str] = []
+    if retried:
+        reasons.append(
+            "The initial SQL failed validation/execution and was automatically repaired."
+        )
+    if consensus_score and "/" in consensus_score:
+        try:
+            agreed_str, total_str = consensus_score.split("/", 1)
+            if int(agreed_str.strip()) < int(total_str.strip()):
+                reasons.append(f"Consensus vote disagreed ({consensus_score} candidates agreed).")
+        except ValueError:
+            pass
+    return {
+        "restated_question": restated,
+        "tables_used": tables,
+        "low_confidence": bool(reasons),
+        "confidence_reason": " ".join(reasons) if reasons else None,
+    }
+
+
 def check_explain_cost_for_sqlite(db_path: Path, sql: str) -> Optional[str]:
     """Run EXPLAIN QUERY PLAN on SQLite and return a warning if multiple full scans occur."""
     try:
