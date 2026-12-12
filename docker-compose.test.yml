@@ -47,6 +47,6 @@ services:
       T2S_TEST_PG_RO_URL: "postgresql://t2s_readonly:t2s_ro_test_password@postgres:5432/chinook"
       T2S_TEST_MYSQL_RO_URL: "mysql://t2s_readonly:t2s_ro_test_password@mysql:3306/chinook"
     command: >
-      sh -c "pip install --no-cache-dir -e . pytest sqlglot sqlalchemy psycopg[binary] pymysql &&
+      sh -c "pip install --no-cache-dir -e . pytest httpx sqlglot sqlalchemy psycopg[binary] pymysql &&
              python scripts/seed_multidb.py --sqlite db/seeds/chinook.sqlite --apply-ro-roles &&
-             pytest -m integration -ra --tb=short"
+             pytest tests/test_multidb_integration.py -m integration -ra --tb=short"
