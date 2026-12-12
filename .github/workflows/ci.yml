@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, prod-readiness ]
+    branches: [ main, prod-readiness, "v*" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
