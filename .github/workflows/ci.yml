@@ -154,6 +154,16 @@ jobs:
       - name: Trivy Vulnerability Scan (Report-Only)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL,HIGH text2sql-assistant:test || true
+      - name: Generate CycloneDX SBOM (Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "${{ github.workspace }}:/out" aquasec/trivy:latest image --format cyclonedx --output /out/sbom.cdx.json text2sql-assistant:test || true
+      - name: Upload SBOM Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          if-no-files-found: ignore
 
   real-model-e2e:
     name: Optional Real-Model E2E Smoke

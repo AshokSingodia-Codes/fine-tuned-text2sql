@@ -1,6 +1,11 @@
 # Guarded Text-to-SQL Assistant: End-to-End User & Operations Guide
 
-Welcome to the **Guarded Text-to-SQL Assistant**. This guide provides practical, step-by-step instructions for end users, developers, and deployment engineers.
+Welcome to the **Guarded Text-to-SQL Workbench**. This guide provides practical, step-by-step instructions for non-technical users, developers, and deployment engineers.
+
+### Workbench Visual Overview
+| Connect a Database | Plain-English Results & SQL | Blocked Attack |
+|---|---|---|
+| ![Connect](screenshots/workbench_connect_modal.png) | ![Results](screenshots/workbench_results.png) | ![Blocked](screenshots/workbench_blocked.png) |
 
 ---
 

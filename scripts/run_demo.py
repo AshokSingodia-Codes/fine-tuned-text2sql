@@ -131,7 +131,7 @@ def main() -> int:
     print("=" * 64)
     print(f"  Workbench URL : http://127.0.0.1:{args.port}")
     print(f"  API Docs      : http://127.0.0.1:{args.port}/docs")
-    print(f"  Auth          : DISABLE_AUTH=true (dev demo mode)")
+    print("  Auth          : DISABLE_AUTH=true (dev demo mode)")
     print("  Preloaded DBs : chinook, ecommerce (SQLite + Postgres + MySQL)")
     print("=" * 64)
 

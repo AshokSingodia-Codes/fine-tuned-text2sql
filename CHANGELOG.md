@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.4.0] - 2026-12-12
+
+### Added
+- **Live PostgreSQL & MySQL Accuracy Verification & Transpiler Fix:** Seeded Chinook (`n=40`) and E-Commerce (`n=20`) into live Postgres 16 and MySQL 8.0 containers. Fixed SQLite double-quoted string literals (`WHERE Country = "Brazil"` -> `'Brazil'`) in `src/t2s/db/adapters/sql_transpile.py`, restoring live PG & MySQL execution accuracy to **77.5%** (`31/40`) on Chinook and **70.0%** (`14/20`) on E-Commerce (`80.0%` `16/20` with opt-in `--enrich-schema --include-samples`).
+- **Query Safety Extras:** Per-key daily quota (`DailyQuotaTracker`), `MAX_RESULT_BYTES` (512 KB) cap, query cancellation (`POST /v1/query/{id}/cancel` + UI Cancel button), and sensitive-column DDL stripping & SQL blocking (`src/t2s/safety/sensitive.py`).
+- **Interview & Demo Readiness:** `make demo` (`scripts/run_demo.py`), `docs/DEMO_CHECKLIST.md`, `docs/INTERVIEW_KIT.md`, `docs/THREAT_MODEL.md`, `docs/ADMIN_GUIDE.md`, `docs/TROUBLESHOOTING.md`.
+- **Supply Chain & Release Hygiene:** `.github/dependabot.yml`, CycloneDX SBOM generation in CI, and pinned SHA-256 base image digests in `Dockerfile` and `docker-compose.prod.yml`.
+
 ## [v0.3.0] - 2026-12-12
 
 ### Added

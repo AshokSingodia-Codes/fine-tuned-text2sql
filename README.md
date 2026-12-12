@@ -53,9 +53,9 @@ Open **`https://localhost`** (Caddy internal TLS, fail-closed `API_KEY` / `ADMIN
 +----------------------+------------------------------------------------------+
 ```
 
-| Connect Modal | Workbench Results & Explanation | Blocked Query Guardrail |
-|---|---|---|
-| ![Connect Modal](docs/screenshots/workbench_connect_modal.png) | ![Workbench Results](docs/screenshots/workbench_results.png) | ![Blocked Query](docs/screenshots/workbench_blocked.png) |
+| Connect Modal | PG Privilege Warning | Workbench Results & Explanation | Blocked Query Guardrail |
+|---|---|---|---|
+| ![Connect Modal](docs/screenshots/workbench_connect_modal.png) | ![PG Privilege Warning](docs/screenshots/workbench_pg_warning.png) | ![Workbench Results](docs/screenshots/workbench_results.png) | ![Blocked Query](docs/screenshots/workbench_blocked.png) |
 
 ---
 
@@ -299,17 +299,20 @@ docker run -p 8000:7860 -e MODEL_BACKEND=mock -e ENV=development -e DISABLE_AUTH
 
 > [!NOTE]
 > **Container Verification Status:**
-> Docker execution is **not verified on the author's local Windows machine** because Docker is not installed on this host (`docker : The term 'docker' is not recognized`). Container builds, `docker-compose.prod.yml config`, and `/healthz` / `/ready` + multi-DB integration tests run in GitHub Actions CI.
+> Verified locally on Windows 11 with Docker Desktop (`docker compose -f docker-compose.prod.yml up -d --build` + `scripts/smoke_prod.sh` passing all 10 HTTPS/Caddy/auth/isolation checks) and in GitHub Actions CI (`docker-compose.prod.yml config`, image build, `/healthz` + `/ready`, Trivy scan + SBOM, and live PostgreSQL 16 + MySQL 8.0 container integration).
 
-### Multi-DB Benchmark (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
+### Multi-DB Live Benchmark (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
 
-These numbers apply **only to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf`)**:
-- **Chinook (`n=40`, [`results/multidb_latest.json`](results/multidb_latest.json)):** SQLite EX **77.5%** (`31/40`, 95% Wilson CI `62.5% – 87.7%`), PostgreSQL & MySQL AST-valid transpilation **100.0%** (`40/40`). Live PG/MySQL execution accuracy: **NOT RUN** (requires live PG/MySQL containers).
-- **E-Commerce 5-table (`n=20`, [`results/multidb_business_latest.json`](results/multidb_business_latest.json)):** SQLite EX **70.0%** (`14/20`, 95% Wilson CI `48.1% – 85.5%`), PostgreSQL & MySQL AST-valid transpilation **100.0%** (`20/20`). Live PG/MySQL execution accuracy: **NOT RUN** (requires live PG/MySQL containers).
-- To run live PG/MySQL accuracy evaluation against containers:
-  ```bash
-  python scripts/eval_multidb.py --dataset tests/data/multidb_chinook_40.json --pg-url "$T2S_TEST_PG_URL" --mysql-url "$T2S_TEST_MYSQL_URL" --backend llama_cpp --seed 42
-  ```
+These numbers apply **only to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf`)** evaluated against **live SQLite, PostgreSQL 16, and MySQL 8.0 containers**:
+
+| Benchmark | `n` | SQLite EX | PostgreSQL EX (Live) | MySQL EX (Live) | Source |
+|---|---|---|---|---|---|
+| **Chinook** | `40` | **77.5%** (`31/40`, 95% CI `62.5%–87.7%`) | **77.5%** (`31/40`) *(up from 57.5% before literal fix)* | **77.5%** (`31/40`) *(up from 55.0% before literal fix)* | [`results/multidb_latest.json`](results/multidb_latest.json) |
+| **Chinook + `--enrich-schema`** | `40` | **77.5%** (`31/40`) | **77.5%** (`31/40`) | **77.5%** (`31/40`) | [`results/multidb_enriched_latest.json`](results/multidb_enriched_latest.json) |
+| **E-Commerce (5-table)** | `20` | **70.0%** (`14/20`, 95% CI `48.1%–85.5%`) | **70.0%** (`14/20`) *(up from 40.0% before literal fix)* | **70.0%** (`14/20`) *(up from 35.0% before literal fix)* | [`results/multidb_business_latest.json`](results/multidb_business_latest.json) |
+| **E-Commerce + `--enrich-schema`** | `20` | **80.0%** (`16/20`, 95% CI `58.4%–91.9%`) | **80.0%** (`16/20`) | **80.0%** (`16/20`) | [`results/multidb_business_enriched_latest.json`](results/multidb_business_enriched_latest.json) |
+
+*See [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md), [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md), [`docs/INTERVIEW_KIT.md`](docs/INTERVIEW_KIT.md), and [`docs/DEMO_CHECKLIST.md`](docs/DEMO_CHECKLIST.md).*
 
 ---
 
