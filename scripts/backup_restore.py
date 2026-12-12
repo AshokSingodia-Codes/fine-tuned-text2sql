@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
-
 DEFAULT_FILES = [
     "reports/audit_log.db",
     "reports/audit_events.jsonl",
