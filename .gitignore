@@ -43,3 +43,6 @@ __pycache__/
 htmlcov/
 *.log
 results/scratch_*.sqlite
+
+test-results/
+playwright-report/

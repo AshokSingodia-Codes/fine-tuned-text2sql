@@ -93,13 +93,16 @@ class Text2SQLService:
         """Translate a natural language question to SQL, validate, and execute read-only."""
         adapter = self.db_registry.get_adapter(db_id)
         if adapter is not None:
-            return self.process_query_with_adapter(
-                adapter=adapter,
-                question=question,
-                include_sample_rows=include_sample_rows,
-                enable_consensus=enable_consensus,
-                n_samples=n_samples,
-            )
+            if isinstance(adapter, SQLiteAdapter):
+                self.db_registry.register_db_file(str(adapter.db_path), db_id=db_id)
+            else:
+                return self.process_query_with_adapter(
+                    adapter=adapter,
+                    question=question,
+                    include_sample_rows=include_sample_rows,
+                    enable_consensus=enable_consensus,
+                    n_samples=n_samples,
+                )
 
         if enable_consensus and n_samples > 1:
             return self.process_query_consensus(

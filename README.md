@@ -53,6 +53,10 @@ Open **`https://localhost`** (Caddy internal TLS, fail-closed `API_KEY` / `ADMIN
 +----------------------+------------------------------------------------------+
 ```
 
+| Connect Modal | Workbench Results & Explanation | Blocked Query Guardrail |
+|---|---|---|
+| ![Connect Modal](docs/screenshots/workbench_connect_modal.png) | ![Workbench Results](docs/screenshots/workbench_results.png) | ![Blocked Query](docs/screenshots/workbench_blocked.png) |
+
 ---
 
 ## 1. What the Tool Does
