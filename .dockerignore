@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 __pycache__/
 *.py[cod]
 *$py.class
@@ -13,11 +14,15 @@ env/
 venv/
 data/raw/
 results/scratch_*
+results/smoke/
+reports/*.db
+reports/*.jsonl
 *.zip
 *.pt
 *.safetensors
 *.bin
 *.pth
+*.gguf
 models/*.gguf
 models/merged_model/
 node_modules/

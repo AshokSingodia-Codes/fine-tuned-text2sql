@@ -46,6 +46,30 @@ class QueryResponse(BaseModel):
     )
     timings_ms: Dict[str, float] = Field(default_factory=dict)
     model_version: str = "Qwen2.5-Coder-3B-QLoRA"
+    explanation: str = ""
+    explain_warning: Optional[str] = None
+    row_cap_hit: bool = False
+    model_mode: str = "local"
+    restated_question: str = ""
+    tables_used: List[str] = Field(default_factory=list)
+    low_confidence: bool = False
+    confidence_reason: Optional[str] = None
+
+
+class ConnectionPayload(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    db_type: str = Field(..., description="sqlite, postgres, or mysql")
+    host: str = ""
+    port: Optional[int] = Field(default=None, ge=1, le=65535)
+    database: str = Field(..., min_length=1, max_length=256)
+    username: str = ""
+    password: str = ""
+    ssl_mode: str = ""
+
+
+class ReadonlySQLRequest(BaseModel):
+    db_type: str = Field(..., description="postgres or mysql")
+    database: str = Field(..., min_length=1, max_length=128)
 
 
 class ValidateRequest(BaseModel):

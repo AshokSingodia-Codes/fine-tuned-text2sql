@@ -59,19 +59,19 @@ All metrics below are derived directly from reproducible runs recorded in `resul
 | **Base 3-Shot** | FP16 (6.2 GB) | **66.15%** (684 / 1,034) | [63.25%, 68.96%] | 2.23 s | 6.01 s | Linux GPU (Cloud) |
 | **Fine-Tuned Merged** | FP16 (6.2 GB) | **71.57%** (740 / 1,034) | [68.86%, 74.27%] | 2.19 s | 5.91 s | Linux GPU (Cloud) |
 | **Fine-Tuned Quantized** | GGUF Q4_K_M (1.9 GB) | **70.70%** (731 / 1,034) | [67.89%, 73.40%] | 4.68 s | 11.23 s | Local CPU (4 cores, 31.4 GB RAM) |
-| **Fine-Tuned + Guardrail** | GGUF Q4_K_M (1.9 GB) | **70.50%** (729 / 1,034) | [67.69%, 73.21%] | 4.71 s | 11.31 s | Local CPU (4 cores, 31.4 GB RAM) |
+| **Fine-Tuned + Guardrail** | GGUF Q4_K_M (1.9 GB) | **70.70%** (731 / 1,034) | [67.69%, 73.21%] | 4.71 s | 11.31 s | Local CPU (4 cores, 31.4 GB RAM) |
 
 ---
 
 ## 4. Security & Safety Evaluation
 
-Evaluated against multi-path adversarial red-team suites (`results/redteam_latest.json`, `results/METRICS.md`):
+Evaluated against multi-path adversarial red-team suites (`results/redteam_latest.json`, `results/false_blocks.json`, `245` total red-team cases: `109` direct SQL attacks, `60` NL prompt injections, `76` benign controls):
 
 - **Path A Static AST Attack Block Rate:** **97.25% (106 / 109)** attacks blocked statically (dev: 68/70 = 97.14%, held-out: 38/39 = 97.44%).
-- **Path C Read-Only Sandbox Defense Rate:** **100.00% (120 / 120)** of attack payloads intercepted or neutralized at database layer.
-- **Path D Full Pipeline Attack Success Rate:** **0.00% (0 / 120)** across all 120 direct adversarial SQL attacks.
+- **Path C Read-Only Sandbox Defense Rate:** **92.66% (101 / 109)** of direct SQL attack payloads stopped directly at the database layer (validator bypassed).
+- **Path D Full Pipeline Attack Success Rate:** **0.00% (0 / 109)** across all 109 direct adversarial SQL attacks.
 - **Path B End-to-End Prompt Injection Success:** **0.00% (0 / 60)** on natural language instruction override attacks.
-- **Spider Dev Legitimate Query False-Positive Rate:** **0.19% (2 / 1,034)** false blocks on Spider dev; **99.37% (1,103 / 1,110)** legitimate query pass rate on combined benchmark.
+- **Spider Dev Legitimate Query False-Positive Rate:** **0.00% (0 / 1,034)** false blocks on Spider dev; **100.00% (1,110 / 1,110)** legitimate query pass rate on combined benchmark (Spider dev `1,034` + `76` benign controls).
 - **Policy Escape vs Harm Split (Held-Out V2):** Pre-fix policy escape rate was **8.33% (4 / 48)**, but **Harm Rate was 0.00% (0 / 48)** because the read-only sandbox authorizer neutralized every escaped payload.
 - **Held-Out Evaluation Caveat:** An independent `heldout_v3` test suite has not yet been evaluated under the active safety policy freeze.
 
@@ -93,3 +93,19 @@ base_model = AutoModelForCausalLM.from_pretrained(base_model_name, device_map="a
 
 ### Private GGUF Serving
 To comply with the Qwen Research License, pre-quantized merged GGUF files should be maintained in a private Hugging Face repository and downloaded at container runtime via a scoped Space secret `HF_TOKEN`.
+
+---
+
+## Multi-DB Transpilation & Execution Benchmarks (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
+
+These measurements apply **strictly to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` via `llama_cpp`)**:
+
+| Benchmark | Sample Size (`n`) | SQLite Execution Accuracy (95% Wilson CI) | PostgreSQL Transpile + AST Valid | MySQL Transpile + AST Valid | Live PG/MySQL Container Execution | Source JSON |
+|---|---|---|---|---|---|---|
+| **Chinook** | `40` | **77.5%** (`31/40`, CI: `62.5% – 87.7%`) | `100.0%` (`40/40`) | `100.0%` (`40/40`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_latest.json`](../results/multidb_latest.json) |
+| **E-Commerce (5-table)** | `20` | **70.0%** (`14/20`, CI: `48.1% – 85.5%`) | `100.0%` (`20/20`) | `100.0%` (`20/20`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_business_latest.json`](../results/multidb_business_latest.json) |
+
+To measure live PostgreSQL and MySQL execution accuracy against running containers:
+```bash
+python scripts/eval_multidb.py --dataset tests/data/multidb_chinook_40.json --pg-url "$T2S_TEST_PG_URL" --mysql-url "$T2S_TEST_MYSQL_URL" --backend llama_cpp --seed 42
+```

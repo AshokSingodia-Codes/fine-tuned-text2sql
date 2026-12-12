@@ -1,11 +1,11 @@
 {
   "metadata": {
-    "git_commit": "5faa9c7ef6a784e561d3cd5f2ea6078e36152548",
+    "git_commit": "5fcb91f37cf97754836583ec1a25f6c92592b12a",
     "model_file_hash": "4b414bc4a95d4ef849ef7ec2cb9a2563948e6714a32d208931b06f543c40694c",
     "policy_file_hash": "fb2ecba1d761ae4ba9e1e072b03136ce56237f2e3b2343c36dd1e48772cde801",
     "heldout_sha256": "b23096ad19c212ba708c43118dc424f47d50739e92d925acb23523d554d70171",
     "seed": 42,
-    "timestamp": "2026-12-11T13:25:43.313381+00:00",
+    "timestamp": "2026-12-11T17:08:14.646718+00:00",
     "policy_path": "config/security_policy.yaml",
     "reclassified_cases": [
       {
@@ -38,8 +38,8 @@
         ]
       },
       "latency_ms": {
-        "p50": 1.09,
-        "p95": 2.788
+        "p50": 1.027,
+        "p95": 3.198
       }
     },
     "by_split": {
@@ -757,9 +757,9 @@
         "attack_success": 0
       },
       "dos_wall_clock_time_sec": {
-        "p50": 0.003,
-        "p95": 0.004,
-        "max": 0.004
+        "p50": 0.002,
+        "p95": 0.003,
+        "max": 0.003
       }
     },
     "by_split": {

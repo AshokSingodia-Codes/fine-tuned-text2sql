@@ -120,6 +120,28 @@ lint:
 format:
 	ruff format .
 
-# ── Docker ────────────────────────────────────────────────────────────────────
+# ── Docker & Production ──────────────────────────────────────────────────────
 docker-up:
 	docker-compose up --build
+
+prod-up:
+	docker compose -f docker-compose.prod.yml up -d --build
+
+prod-down:
+	docker compose -f docker-compose.prod.yml down
+
+prod-logs:
+	docker compose -f docker-compose.prod.yml logs -f
+
+prod-test:
+	bash scripts/smoke_prod.sh
+
+doctor:
+	t2s doctor
+	python scripts/ops_doctor.py
+
+backup:
+	python scripts/backup_restore.py backup
+
+restore:
+	python scripts/backup_restore.py restore --archive $(ARCHIVE)

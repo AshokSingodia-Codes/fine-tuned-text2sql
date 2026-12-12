@@ -5,29 +5,32 @@ import axios from 'axios';
 /* global __API_BASE__ */
 const API_BASE = typeof __API_BASE__ !== 'undefined' ? __API_BASE__ : '';
 
-export default function Header({ apiKey = '', onApiKeyChange }) {
+export default function Header({ apiKey = '', onApiKeyChange, onLockSession }) {
   const [status, setStatus] = useState({
     health: 'checking',
     ready: 'checking',
     isMock: false,
     authRequired: false,
+    modelMode: 'local',
   });
 
   useEffect(() => {
     const check = async () => {
       try {
-        const [h, r] = await Promise.all([
+        const [h, r, c] = await Promise.all([
           axios.get(`${API_BASE}/health`).catch(() => ({ status: 0 })),
           axios.get(`${API_BASE}/ready`).catch(() => ({ status: 0 })),
+          axios.get(`${API_BASE}/v1/config`).catch(() => ({ status: 0 })),
         ]);
         setStatus({
           health: h.status === 200 ? 'online' : 'offline',
           ready: r.status === 200 ? 'ready' : 'warming',
           isMock: Boolean(r.data?.is_mock),
           authRequired: Boolean(r.data?.auth_required),
+          modelMode: c.data?.model_mode || 'local',
         });
       } catch {
-        setStatus({ health: 'offline', ready: 'offline', isMock: false, authRequired: false });
+        setStatus({ health: 'offline', ready: 'offline', isMock: false, authRequired: false, modelMode: 'local' });
       }
     };
     check();
@@ -49,9 +52,16 @@ export default function Header({ apiKey = '', onApiKeyChange }) {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-                Text-to-SQL Assistant
+                Text-to-SQL Workbench
               </h1>
               <span className="pill pill-indigo">v1.0 QLoRA</span>
+              <span
+                className={`pill ${
+                  status.modelMode === 'external' ? 'pill-amber' : 'pill-emerald'
+                }`}
+              >
+                {status.modelMode === 'external' ? 'External model' : 'Local model'}
+              </span>
             </div>
             <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
               <Cpu className="w-3 h-3" />
@@ -63,14 +73,26 @@ export default function Header({ apiKey = '', onApiKeyChange }) {
         {/* Status + API Key + GitHub */}
         <div className="flex items-center gap-3">
           {status.authRequired && onApiKeyChange && (
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => onApiKeyChange(e.target.value)}
-              placeholder="X-API-Key"
-              title="Server requires X-API-Key (default: demo-secret-key)"
-              className="hidden md:block w-36 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
-            />
+            <div className="hidden md:flex items-center gap-1.5">
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => onApiKeyChange(e.target.value)}
+                placeholder="X-API-Key"
+                aria-label="API Key"
+                title="Enter your session X-API-Key (expires after 30 minutes)"
+                className="w-36 px-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              />
+              {onLockSession && apiKey && (
+                <button
+                  type="button"
+                  onClick={onLockSession}
+                  className="px-2 py-1 text-[11px] rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                >
+                  Lock
+                </button>
+              )}
+            </div>
           )}
           {/* API status */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200 text-xs">

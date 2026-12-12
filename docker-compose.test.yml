@@ -29,18 +29,24 @@ services:
       retries: 15
 
   integration-tests:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app
     depends_on:
       postgres:
         condition: service_healthy
       mysql:
         condition: service_healthy
     environment:
+      MODEL_BACKEND: "mock"
       T2S_TEST_PG_URL: "postgresql://t2s:t2s_test_password@postgres:5432/chinook"
       T2S_TEST_MYSQL_URL: "mysql://t2s:t2s_test_password@mysql:3306/chinook"
+      T2S_TEST_MYSQL_ADMIN_URL: "mysql://root:t2s_root_password@mysql:3306/chinook"
+      T2S_TEST_RO_PASSWORD: "t2s_ro_test_password"
+      T2S_TEST_PG_RO_URL: "postgresql://t2s_readonly:t2s_ro_test_password@postgres:5432/chinook"
+      T2S_TEST_MYSQL_RO_URL: "mysql://t2s_readonly:t2s_ro_test_password@mysql:3306/chinook"
     command: >
-      sh -c "pip install --no-cache-dir sqlalchemy psycopg[binary] pymysql &&
-             python scripts/seed_multidb.py --sqlite db/seeds/chinook.sqlite &&
-             pytest -m integration -q"
+      sh -c "pip install --no-cache-dir -e . pytest httpx sqlglot sqlalchemy psycopg[binary] pymysql &&
+             python scripts/seed_multidb.py --sqlite db/seeds/chinook.sqlite --apply-ro-roles &&
+             pytest tests/test_multidb_integration.py -m integration -ra --tb=short"

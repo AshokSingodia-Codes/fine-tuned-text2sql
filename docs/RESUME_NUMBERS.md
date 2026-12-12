@@ -64,7 +64,7 @@ Every metric claimed on a resume, technical report, portfolio document, or blog 
 
 | Metric Description | Exact Value | Status | Evidence File | Exact Reproduction Command | Reason / Provenance Caveat |
 |---|---|---|---|---|---|
-| Automated Test Suite Status | **134+ passed** | **CLAIMABLE** | `pytest -q` | `pytest -q` | Full test suite across CLI, chat follow-ups, safe writes, adapters, serving, safety, and evaluation. |
+| Automated Test Suite Status | **149 passed, 2 skipped** | **CLAIMABLE** | `pytest -q` | `pytest -q` | Full test suite (`149 passed`; 2 skipped live PG/MySQL container integration tests require Docker). |
 | Code Formatting & Linting Status | **0 errors** | **CLAIMABLE** | `ruff check .` | `ruff check .` | Clean lint checks across repository. |
 | Policy SHA-256 (Phase 6 Verified) | `3659ecf1dbe80b597c0f63a16113f535d51674cc1c7cf34b55e6f124dacd09b6` | **CLAIMABLE** | `config/security_policy.yaml` | `python scripts/check_phase2.py` | Verified policy + safety AST hash matched across red-team and false-block JSONs. |
 | Data Leakage Test | **0 overlap between train and dev** | **CLAIMABLE** | `scripts/check_leakage.py` | `python scripts/check_leakage.py` | Zero overlap of (question, db_id) pairs. |

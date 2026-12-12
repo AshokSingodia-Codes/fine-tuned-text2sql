@@ -226,12 +226,15 @@ def check_phase2() -> bool:
     # 9. Test count >= baseline (44 tests)
     print("Running full test suite...")
     res_pytest = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q"],
+        [sys.executable, "-m", "pytest", "-m", "not integration", "-ra", "--tb=short"],
         capture_output=True,
         text=True,
     )
     if res_pytest.returncode != 0:
-        failures.append("Check 9 FAIL: pytest -q failed.")
+        failures.append("Check 9 FAIL: pytest failed.")
+        print(res_pytest.stdout[-3000:])
+        if res_pytest.stderr:
+            print(res_pytest.stderr[-1500:])
     else:
         match = re.search(r"(\d+) passed", res_pytest.stdout)
         count = int(match.group(1)) if match else 0

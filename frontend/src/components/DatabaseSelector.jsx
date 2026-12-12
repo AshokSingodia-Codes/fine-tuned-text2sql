@@ -22,9 +22,21 @@ export default function DatabaseSelector({
   const [dragOver, setDragOver]           = useState(false);
   const [searchTerm, setSearchTerm]       = useState('');
   const [deletingId, setDeletingId]       = useState(null);
+  const [allowUpload, setAllowUpload]     = useState(true);
   const fileRef = useRef(null);
 
-  /* ── fetch DB list ──────────────────────────────────────────── */
+  /* ── fetch DB list & config ─────────────────────────────────── */
+  const fetchConfig = async () => {
+    try {
+      const cfg = await axios.get(`${API_BASE}/v1/config`);
+      if (typeof cfg.data?.allow_db_upload === 'boolean') {
+        setAllowUpload(cfg.data.allow_db_upload);
+      }
+    } catch {
+      setAllowUpload(true);
+    }
+  };
+
   const fetchDbs = async () => {
     try {
       const res = await axios.get(`${API_BASE}/v1/databases`);
@@ -39,7 +51,7 @@ export default function DatabaseSelector({
     }
   };
 
-  useEffect(() => { fetchDbs(); }, []);
+  useEffect(() => { fetchConfig(); fetchDbs(); }, []);
 
   /* ── schema DDL modal ───────────────────────────────────────── */
   const handleFetchSchema = async (dbId) => {
@@ -217,7 +229,8 @@ export default function DatabaseSelector({
         })}
       </div>
 
-      {/* ── Upload Zone ─────────────────────────────────────── */}
+      {/* ── Upload Zone (hidden when ALLOW_DB_UPLOAD=false) ──── */}
+      {allowUpload && (
       <div className="border-t border-slate-100 pt-4">
         <p className="text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1.5">
           <Upload className="w-3.5 h-3.5 text-indigo-500" />
@@ -263,6 +276,7 @@ export default function DatabaseSelector({
           All queries run in a read-only sandbox. DROP / INSERT / UPDATE are always blocked.
         </p>
       </div>
+      )}
 
       {/* ── Options ─────────────────────────────────────────── */}
       <div className="border-t border-slate-100 pt-3 mt-3 flex flex-wrap gap-4 text-xs text-slate-600">

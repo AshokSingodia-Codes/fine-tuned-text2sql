@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Build Stage 2: Python Serving Backend
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
@@ -22,7 +22,7 @@ RUN useradd -m -u 1000 appuser
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install --no-cache-dir huggingface_hub
+RUN pip install --no-cache-dir huggingface_hub sqlalchemy "psycopg[binary]" pymysql
 
 # Copy application code
 COPY pyproject.toml .
@@ -38,8 +38,8 @@ RUN pip install --no-cache-dir --no-deps -e .
 # Copy compiled frontend into directory served by FastAPI
 COPY --from=frontend-builder /build/dist frontend/dist
 
-# Set permissions for non-root execution
-RUN chown -R appuser:appuser /app
+# Ensure writable directories for persistent audit logs and uploads under non-root user
+RUN mkdir -p /app/reports /app/db/uploads && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 7860 8000
@@ -49,7 +49,7 @@ ENV PORT=7860
 ENV HOST=0.0.0.0
 ENV MODEL_BACKEND=mock
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -f http://localhost:7860/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -f http://localhost:${PORT:-7860}/ready || exit 1
 
 CMD ["sh", "-c", "uvicorn t2s.serving.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
