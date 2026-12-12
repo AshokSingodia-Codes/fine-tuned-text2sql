@@ -47,9 +47,26 @@
 | Postgres/MySQL HTTP `/v1/query`, `/v1/databases` credential hiding, DSN scrubbing | **PASS** | Verified via local SQLAlchemy engine fixture (`tests/test_multidb_api.py`) |
 | Rotating JSONL audit log redaction & `docker-compose.prod.yml` / `Caddyfile` structure | **PASS** | Verified via `tests/test_audit_and_prod_configs.py` |
 | Fresh-clone non-Docker verification (`git clone --branch prod-readiness` into clean temp dir, no `.venv`/`models`/`data/raw`) | **PASS** | `13 passed` (`test_repo_hygiene`, `test_auth_prod`, `test_audit_and_prod_configs`, `test_openai_compat`, `test_docs_match_results`, `test_block_rate_matches_json`) |
-| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires Docker** | Skipped (`SKIP DOCKER` on Windows host without Docker daemon); wired in `.github/workflows/ci.yml` |
-| `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **NOT RUN – requires Docker** | Skipped locally (`T2S_TEST_PG_URL`/`T2S_TEST_MYSQL_URL` unset); wired in CI |
+| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires local Docker Compose prod stack** | CI verified `docker-compose.prod.yml config`, `Dockerfile` build, `/healthz` + `/ready`, and Trivy scan (`48922850895`); full Caddy TLS stack `smoke_prod.sh` requires local Docker |
+| `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **PASS (CI)** | Verified in GitHub Actions `Multi-DB Container Integration` (`48922850895`): seeded 15,607 rows, applied `readonly_role_*.sql`, proved `SELECT` works and `INSERT`/`UPDATE`/`DELETE`/`DROP` are blocked by validator & DB roles |
 | Commercial Apache-2.0 / MIT model accuracy (`eval_spider.py --backend openai_compat`) | **NOT RUN – requires GPU** | Exact commands and blank table template documented in `docs/COMMERCIAL_MODEL_RUNBOOK.md` |
+
+---
+
+## 3.1 GitHub Actions CI Run (`48922850895`, commit `81efe41`)
+
+| Job | Status | Notes |
+|---|---|---|
+| `Lint, Format & Secret Scan` | **PASS** | `ruff check .`, `ruff format --check`, `scripts/scan_secrets.py` |
+| `Frontend Build & Audit` | **PASS** | `npm ci && npm run build` |
+| `Unit Tests (ubuntu-latest)` | **PASS** | `pytest -m "not integration" -ra --tb=short` |
+| `Unit Tests (macos-latest)` | **PASS** | `pytest -m "not integration" -ra --tb=short` |
+| `Unit Tests (windows-latest)` | **PASS** | `pytest -m "not integration" -ra --tb=short` |
+| `Safety Coverage & Policy Hash Gate` | **PASS** | `scripts/check_phase2.py` + safety coverage >= 75% |
+| `Python Dependency Audit (Report-Only)` | **PASS** | `pip-audit` report-only |
+| `Multi-DB Container Integration (SQLite + Postgres + MySQL)` | **PASS** | `docker-compose.test.yml` with Chinook seeding + read-only DB role enforcement |
+| `Production Compose Config, Docker Build & Smoke` | **PASS** | `docker-compose.prod.yml config -q`, `docker build`, `/healthz` + `/ready` smoke, `aquasec/trivy:latest` (report-only) |
+| `Optional Real-Model E2E Smoke` | **SKIPPED** | Manual `workflow_dispatch` only |
 
 ---
 
