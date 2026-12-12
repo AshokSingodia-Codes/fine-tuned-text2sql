@@ -10,12 +10,12 @@
 
 | Check | Baseline (`docs/BASELINE.md`) | Final (`prod-readiness`) | Status |
 |---|---|---|---|
-| `pytest -q` | 135 passed, 2 skipped | **150 passed, 2 skipped** | PASS |
-| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (149 non-integration tests, 1,000 fuzz) | PASS |
+| `pytest -q` | 135 passed, 2 skipped | **157 passed, 2 skipped** | PASS |
+| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (156 non-integration tests, 1,000 fuzz) | PASS |
 | `ruff check .` | 0 errors | **All checks passed! (0 errors)** | PASS |
-| `ruff format --check src tests scripts run.py` | 152 files formatted | **157 files already formatted** | PASS |
+| `ruff format --check src tests scripts run.py` | 152 files formatted | **161 files already formatted** | PASS |
 | `python scripts/scan_secrets.py` | PASS (0 secrets) | **PASS: Zero secrets detected** | PASS |
-| Frontend `npm run build` | Passed | **Built cleanly (`dist/` generated in 930ms)** | PASS |
+| Frontend `npm test && npm run lint && npm run build` | Passed build | **4/4 unit tests pass; 0 lint errors; built cleanly in 831ms** | PASS |
 | `python scripts/eval_redteam.py --seed 42` | 97.25% Path A / 0.00% Path D | **97.25% (106/109) Path A, 100.00% (76/76) Benign, 0.00% (0/109) Path D** | PASS |
 
 *(The 2 skipped pytest cases are `test_multidb_integration_postgres` and `test_multidb_integration_mysql`, which require `T2S_TEST_PG_URL` / `T2S_TEST_MYSQL_URL` Docker containers.)*
@@ -35,6 +35,7 @@
 | **Phase 6** | Expanded `.github/workflows/ci.yml` (cross-OS tests, safety coverage >= 75%, frontend audit, `pip-audit`, `docker-compose.prod.yml config`, Trivy scan, PG/MySQL integration) & `.pre-commit-config.yaml` | `.github/workflows/ci.yml`, `.pre-commit-config.yaml` |
 | **Phase 7** | Added `docs/PRODUCTION.md`, `docs/DB_ROLES.md`; updated `README.md` (license separation, 3-command prod quickstart, scope) and `docs/LOCAL_INSTALL.md` | `README.md`, `docs/PRODUCTION.md`, `docs/DB_ROLES.md`, `docs/LOCAL_INSTALL.md` |
 | **CI Fixes** | Fixed `doctor.py` for `openai_compat` without `llama_cpp`, switched Trivy step to `aquasec/trivy:latest`, enabled `-ra --tb=short` failure diagnostics, mounted repo & applied/tested `readonly_role_*.sql` in `docker-compose.test.yml` | `src/t2s/cli/doctor.py`, `.github/workflows/ci.yml`, `scripts/check_phase2.py`, `docker-compose.test.yml`, `scripts/seed_multidb.py`, `tests/test_multidb_integration.py` |
+| **Workbench A–D** | Encrypted connection manager (`CONNECTION_ENC_KEY`/Fernet), SSRF protection, privilege checks + read-only SQL generator, Docker `host.docker.internal` hint, React Workbench UI (schema tree, sortable/paginated grid, plain-English SQL explain + EXPLAIN cost guard, local feedback), prompt-privacy + `ALLOW_EXTERNAL_MODEL` guard, `docs/SECURITY_MODEL.md`, 5-step README quickstart | `src/t2s/serving/connections.py`, `src/t2s/serving/explain.py`, `frontend/src/components/SchemaTreeSidebar.jsx`, `frontend/src/components/ConnectionManagerModal.jsx`, `docs/SECURITY_MODEL.md`, `tests/test_connections_and_ssrf.py`, `tests/test_privacy_and_external_guard.py`, `frontend/tests/workbench.test.mjs` |
 
 ---
 
@@ -50,6 +51,7 @@
 | `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires local Docker Compose prod stack** | CI verified `docker-compose.prod.yml config`, `Dockerfile` build, `/healthz` + `/ready`, and Trivy scan (`48922850895`); full Caddy TLS stack `smoke_prod.sh` requires local Docker |
 | `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **PASS (CI)** | Verified in GitHub Actions `Multi-DB Container Integration` (`48922850895`): seeded 15,607 rows, applied `readonly_role_*.sql`, proved `SELECT` works and `INSERT`/`UPDATE`/`DELETE`/`DROP` are blocked by validator & DB roles |
 | Commercial Apache-2.0 / MIT model accuracy (`eval_spider.py --backend openai_compat`) | **NOT RUN – requires GPU** | Exact commands and blank table template documented in `docs/COMMERCIAL_MODEL_RUNBOOK.md` |
+| Multi-DB accuracy (`scripts/eval_multidb.py` on PG & MySQL) | **NOT RUN – requires live DB containers + real model** | Functional PG/MySQL integration + read-only roles verified in CI (`docker-compose.test.yml`); accuracy not measured on PG/MySQL |
 
 ---
 
