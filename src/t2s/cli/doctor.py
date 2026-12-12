@@ -36,12 +36,23 @@ def run_doctor(
         )
     )
 
-    # 2. Core packages (sqlglot, huggingface_hub, llama_cpp)
-    for mod, fix in [
-        ("sqlglot", "pip install sqlglot>=23.0.0"),
-        ("huggingface_hub", "pip install huggingface_hub>=0.23.0"),
-        ("llama_cpp", get_llama_cpp_install_hint()),
-    ]:
+    import os
+
+    env_backend = os.getenv("MODEL_BACKEND", "auto").strip().lower()
+
+    # 2. Core packages
+    pkg_checks = [("sqlglot", "pip install sqlglot>=23.0.0")]
+    if env_backend == "openai_compat":
+        pkg_checks.append(("requests", "pip install requests>=2.31.0"))
+    else:
+        pkg_checks.extend(
+            [
+                ("huggingface_hub", "pip install huggingface_hub>=0.23.0"),
+                ("llama_cpp", get_llama_cpp_install_hint()),
+            ]
+        )
+
+    for mod, fix in pkg_checks:
         try:
             imported = importlib.import_module(mod)
             ver = getattr(imported, "__version__", "installed")
@@ -50,9 +61,6 @@ def run_doctor(
             checks.append((f"Package '{mod}'", False, "not installed", fix))
 
     # 3. Model backend check (openai_compat /v1/models probe OR local GGUF file)
-    import os
-
-    env_backend = os.getenv("MODEL_BACKEND", "auto").strip().lower()
     if env_backend == "openai_compat":
         from t2s.gen.backends import OpenAICompatBackend
 

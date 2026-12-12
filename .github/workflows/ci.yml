@@ -78,7 +78,7 @@ jobs:
           pip install -r requirements-dev.txt
           pip install -e ".[postgres,mysql]"
       - name: Run Unit Tests (Non-Integration)
-        run: pytest -m "not integration" -q
+        run: pytest -m "not integration" -ra --tb=short
 
   security-and-coverage:
     name: Safety Coverage & Policy Hash Gate
@@ -98,7 +98,7 @@ jobs:
           pip install -e ".[postgres,mysql]"
       - name: Run Tests with Coverage Gate
         run: |
-          pytest tests/ -m "not integration" --ignore=tests/test_fuzz_validator.py --ignore=tests/test_parser_differential.py --cov=src/t2s/safety --cov-report=term-missing --cov-fail-under=75 -q
+          pytest tests/ -m "not integration" --ignore=tests/test_fuzz_validator.py --ignore=tests/test_parser_differential.py --cov=src/t2s/safety --cov-report=term-missing --cov-fail-under=75 -ra --tb=short
       - name: Run Phase 2 Security & Policy Hash Verification
         run: python scripts/check_phase2.py
 
@@ -150,13 +150,8 @@ jobs:
           curl -f http://localhost:7860/ready || exit 1
           docker stop test-container
       - name: Trivy Vulnerability Scan (Report-Only)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'text2sql-assistant:test'
-          format: 'table'
-          exit-code: '0'
-          severity: 'CRITICAL,HIGH'
-        continue-on-error: true
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL,HIGH text2sql-assistant:test || true
 
   real-model-e2e:
     name: Optional Real-Model E2E Smoke
