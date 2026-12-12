@@ -19,7 +19,39 @@ An end-to-end Text-to-SQL Assistant translating plain English into safe, AST-val
 git clone https://github.com/AshokSingodia-Codes/fine-tuned-text2sql.git && cd fine-tuned-text2sql
 ./scripts/bootstrap.sh && make prod-up
 ```
-Open **`https://localhost`** (Caddy internal TLS, fail-closed `API_KEY` / `ADMIN_API_KEY`, read-only DB sandboxing). See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for GPU (`--profile gpu`), CPU (`--profile cpu`), and PostgreSQL/MySQL roles ([`docs/DB_ROLES.md`](docs/DB_ROLES.md)).
+Open **`https://localhost`** (Caddy internal TLS, fail-closed `API_KEY` / `ADMIN_API_KEY`, read-only DB sandboxing). See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for GPU (`--profile gpu`), CPU (`--profile cpu`), PostgreSQL/MySQL roles ([`docs/DB_ROLES.md`](docs/DB_ROLES.md)), and [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
+
+### Non-Technical Workbench Quickstart (5 Steps)
+
+1. **Clone & start with one command:**
+   ```bash
+   git clone https://github.com/AshokSingodia-Codes/fine-tuned-text2sql.git && cd fine-tuned-text2sql
+   ./scripts/bootstrap.sh && make prod-up   # Windows PowerShell: .\scripts\bootstrap.ps1; docker compose -f docker-compose.prod.yml up -d --build
+   ```
+   Save the `API_KEY` and `ADMIN_API_KEY` printed by bootstrap (`CONNECTION_ENC_KEY` is also generated automatically).
+2. **Open the Workbench UI:** Visit **`https://localhost`** in your browser.
+3. **Connect your database:** Click **+ Connect** in the left **Schema Explorer**, choose **PostgreSQL**, **MySQL / MariaDB**, or **SQLite**, enter host/port/database/user/password (enter `ADMIN_API_KEY` if `ENV=production`), click **Test Connection**, then **Save & Connect**.
+   - **Connecting to a database on your own machine from Docker?** Use **`host.docker.internal`** instead of `localhost` or `127.0.0.1` as the Host.
+   - If the account has write privileges, the UI warns you and offers **Generate Safe Read-Only User SQL** so your DBA can create a `SELECT`-only account.
+4. **Browse your schema & ask in plain English:** Expand tables/columns on the left or type a question in the center box (e.g. *"Top 5 customers by total invoice amount"*).
+5. **Verify, sort, & export:** Inspect the **What this query did** plain-English summary, read-only SQL panel, sortable/paginated results grid, and **Export CSV** button.
+
+```text
++-----------------------------------------------------------------------------+
+| Text-to-SQL Workbench   [v1.0 QLoRA]  [Local model]        [API Key: ****]  |
++----------------------+------------------------------------------------------+
+| SCHEMA EXPLORER [+Connect] | Ask a question in plain English...             |
+| Active DB: sales_pg  | [ Show top 10 customers by spend          ] [ Run ]  |
+| > Artist (275)       |------------------------------------------------------|
+| v Customer (59)      | [✓ Query Allowed]  What this query did: Reads from   |
+|   - CustomerId (INT) | Customer, Invoice; sorted by total DESC; capped 10.  |
+|   - FirstName (TEXT) | SQL: SELECT ... LIMIT 10;                  [Copy]    |
+|   - Country (TEXT)   | [Wrong answer?] (AI answers can be wrong — verify)   |
+| > Invoice (412)      |------------------------------------------------------|
+|                      | CustomerId | Name         | TotalSpent    [CSV]      |
+|                      | 6          | Helena Holy  | 49.62         [Page 1/1] |
++----------------------+------------------------------------------------------+
+```
 
 ---
 

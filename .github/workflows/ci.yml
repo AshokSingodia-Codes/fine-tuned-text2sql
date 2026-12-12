@@ -51,9 +51,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install & Build Frontend
+      - name: Install, Test, Lint & Build Frontend
         run: |
           npm ci
+          npm test
+          npm run lint
           npm run build
       - name: Frontend Dependency Audit (Report-Only)
         run: npm audit --audit-level=high || true

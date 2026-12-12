@@ -26,6 +26,7 @@ gen_key() {
 
 QUERY_KEY="$(gen_key)"
 ADMIN_KEY="$(gen_key)"
+ENC_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
 
 cp .env.prod.example .env
 python3 - <<EOF
@@ -34,13 +35,15 @@ p = Path(".env")
 txt = p.read_text(encoding="utf-8")
 txt = txt.replace("REPLACE_WITH_BOOTSTRAP_GENERATED_QUERY_KEY", "${QUERY_KEY}")
 txt = txt.replace("REPLACE_WITH_BOOTSTRAP_GENERATED_ADMIN_KEY", "${ADMIN_KEY}")
+txt = txt.replace("REPLACE_WITH_BOOTSTRAP_GENERATED_ENC_KEY", "${ENC_KEY}")
 p.write_text(txt, encoding="utf-8")
 EOF
 chmod 600 .env || true
 
-echo "[OK] Created .env from .env.prod.example with freshly generated 48-char keys."
+echo "[OK] Created .env from .env.prod.example with freshly generated keys."
 echo "     Save these keys now (they will not be printed again):"
 echo "     API_KEY=${QUERY_KEY}"
 echo "     ADMIN_API_KEY=${ADMIN_KEY}"
+echo "     CONNECTION_ENC_KEY=${ENC_KEY}"
 echo ""
 echo "Next step: make prod-up"
