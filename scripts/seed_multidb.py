@@ -98,7 +98,7 @@ def apply_readonly_role(
     sql_dir: Path = Path("deploy/sql"),
 ) -> int:
     """Apply the dialect's read-only role SQL template with placeholder substitution."""
-    from sqlalchemy import create_engine
+    from sqlalchemy import create_engine, text
 
     filename = "readonly_role_postgres.sql" if dialect == "postgres" else "readonly_role_mysql.sql"
     template_path = sql_dir / filename
@@ -110,7 +110,7 @@ def apply_readonly_role(
     engine = create_engine(_normalize_sa_url(target_url), future=True)
     with engine.begin() as conn:
         for stmt in stmts:
-            conn.exec_driver_sql(stmt)
+            conn.execute(text(stmt))
     return len(stmts)
 
 
