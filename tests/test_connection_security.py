@@ -68,7 +68,9 @@ def test_input_validation_and_tls_options() -> None:
     with pytest.raises(ConnectionConfigError):
         validate_connection_inputs("postgres", "127.0.0.1", 5432, "db", ssl_mode="bogus")
 
-    # Valid TLS options build adapters without error
+    # Valid TLS options pass validation and build adapters when driver is installed
+    validate_connection_inputs("postgres", "127.0.0.1", 5432, "chinook", ssl_mode="verify-full")
+    pytest.importorskip("psycopg")
     pg = build_adapter_from_fields(
         conn_id="tls_pg",
         db_type="postgres",
