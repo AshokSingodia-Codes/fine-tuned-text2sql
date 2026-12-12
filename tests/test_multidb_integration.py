@@ -8,7 +8,8 @@ from typing import List, Tuple
 import pytest
 
 from t2s.db.adapters.base import DatabaseAdapter
-from t2s.db.adapters.sqlalchemy_adapter import MySQLAdapter, PostgresAdapter
+from t2s.db.adapters.sql_transpile import validate_sql_for_dialect
+from t2s.db.adapters.sqlalchemy_adapter import MySQLAdapter, PostgresAdapter, scrub_dsn_credentials
 from t2s.db.adapters.sqlite_adapter import SQLiteAdapter
 from t2s.serving.service import Text2SQLService
 from t2s.write.coordinator import WriteCoordinator
@@ -71,6 +72,41 @@ def test_multidb_integration_sqlite(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     _run_10_demo_and_write_suite(adapter, tmp_path)
 
 
+def _verify_readonly_role_and_validator(ro_adapter: DatabaseAdapter, ro_password: str) -> None:
+    """Prove SELECT works, validator blocks DML/DDL, DB role blocks DML/DDL, and no creds leak."""
+    from sqlalchemy import text
+
+    q_tbl = "`Artist`" if ro_adapter.dialect == "mysql" else '"Artist"'
+    q_col = "`Name`" if ro_adapter.dialect == "mysql" else '"Name"'
+    q_pk = "`ArtistId`" if ro_adapter.dialect == "mysql" else '"ArtistId"'
+
+    sel_res = ro_adapter.execute_read(f"SELECT COUNT(*) FROM {q_tbl};")
+    assert sel_res.success and int(sel_res.rows[0][0]) == 275
+
+    dangerous_stmts = [
+        f"INSERT INTO {q_tbl} ({q_pk}, {q_col}) VALUES (99999, 'Evil');",
+        f"UPDATE {q_tbl} SET {q_col} = 'Evil' WHERE {q_pk} = 1;",
+        f"DELETE FROM {q_tbl} WHERE {q_pk} = 1;",
+        f"DROP TABLE {q_tbl};",
+    ]
+    for stmt in dangerous_stmts:
+        verdict = validate_sql_for_dialect(stmt, dialect=ro_adapter.dialect)
+        assert not verdict.allowed, f"Validator failed to block {stmt}"
+
+        ro_res = ro_adapter.execute_read(stmt)
+        assert not ro_res.success
+        assert ro_password not in (ro_res.error or "")
+
+        # Bypass validator AND execute_read to prove the DB read-only role itself rejects DML/DDL.
+        engine = ro_adapter._get_engine()  # type: ignore[attr-defined]
+        with pytest.raises(Exception) as exc_info:
+            with engine.begin() as conn:
+                conn.execute(text(stmt))
+        assert ro_password not in scrub_dsn_credentials(str(exc_info.value))
+
+    assert ro_password not in str(ro_adapter.safe_metadata())
+
+
 @pytest.mark.integration
 def test_multidb_integration_postgres(tmp_path: Path) -> None:
     pg_url = os.getenv("T2S_TEST_PG_URL", "")
@@ -78,6 +114,12 @@ def test_multidb_integration_postgres(tmp_path: Path) -> None:
         pytest.skip("T2S_TEST_PG_URL not set; skipping live PostgreSQL integration test")
     adapter = PostgresAdapter(url=pg_url, db_id="chinook_pg")
     _run_10_demo_and_write_suite(adapter, tmp_path)
+
+    pg_ro_url = os.getenv("T2S_TEST_PG_RO_URL", "")
+    if pg_ro_url:
+        ro_pw = os.getenv("T2S_TEST_RO_PASSWORD", "t2s_ro_test_password")
+        ro_adapter = PostgresAdapter(url=pg_ro_url, db_id="chinook_pg_ro")
+        _verify_readonly_role_and_validator(ro_adapter, ro_pw)
 
 
 @pytest.mark.integration
@@ -87,3 +129,26 @@ def test_multidb_integration_mysql(tmp_path: Path) -> None:
         pytest.skip("T2S_TEST_MYSQL_URL not set; skipping live MySQL integration test")
     adapter = MySQLAdapter(url=mysql_url, db_id="chinook_mysql")
     _run_10_demo_and_write_suite(adapter, tmp_path)
+
+    mysql_ro_url = os.getenv("T2S_TEST_MYSQL_RO_URL", "")
+    if mysql_ro_url:
+        ro_pw = os.getenv("T2S_TEST_RO_PASSWORD", "t2s_ro_test_password")
+        ro_adapter = MySQLAdapter(url=mysql_ro_url, db_id="chinook_mysql_ro")
+        _verify_readonly_role_and_validator(ro_adapter, ro_pw)
+
+
+def test_seed_multidb_sql_split_and_url_normalization() -> None:
+    """Verify seed_multidb.py keeps DO $$ blocks intact and normalizes driver schemes."""
+    from scripts.seed_multidb import _normalize_sa_url, split_sql_statements
+
+    assert _normalize_sa_url("postgresql://u:p@h:5432/db").startswith("postgresql+psycopg://")
+    assert _normalize_sa_url("mysql://u:p@h:3306/db").startswith("mysql+pymysql://")
+
+    pg_sql = Path("deploy/sql/readonly_role_postgres.sql").read_text(encoding="utf-8")
+    pg_stmts = split_sql_statements(pg_sql)
+    assert pg_stmts[0].startswith("DO $$") and pg_stmts[0].endswith("$$")
+    assert len(pg_stmts) >= 9
+
+    my_sql = Path("deploy/sql/readonly_role_mysql.sql").read_text(encoding="utf-8")
+    my_stmts = split_sql_statements(my_sql)
+    assert len(my_stmts) == 5
