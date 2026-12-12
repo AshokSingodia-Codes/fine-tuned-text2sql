@@ -19,11 +19,11 @@ from t2s.gen.backends import (
 from t2s.gen.postprocess import extract_sql
 from t2s.safety.executor import SafeSQLExecutor
 from t2s.safety.policy import SafetyPolicy
-from t2s.safety.sensitive import find_sensitive_columns_in_sql, strip_sensitive_columns_from_ddl
 from t2s.safety.validator import SQLValidator
 from t2s.service.self_correct import SelfCorrectionRunner, sanitize_attempt_status
 from t2s.service.voting import ConsensusVoter
 from t2s.serving.dbs import DatabaseRegistry
+from t2s.serving.sensitive import find_sensitive_columns_in_sql, strip_sensitive_columns_from_ddl
 
 
 class Text2SQLService:

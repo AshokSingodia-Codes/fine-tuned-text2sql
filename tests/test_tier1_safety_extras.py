@@ -9,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import t2s.serving.app as app_mod
-from t2s.safety.sensitive import find_sensitive_columns_in_sql, strip_sensitive_columns_from_ddl
 from t2s.serving.ratelimit import DailyQuotaTracker
+from t2s.serving.sensitive import find_sensitive_columns_in_sql, strip_sensitive_columns_from_ddl
 from t2s.serving.service import Text2SQLService
 
 

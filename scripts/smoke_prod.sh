@@ -35,9 +35,10 @@ echo "${HEADERS}" | grep -qi "x-content-type-options: nosniff"
 echo "${HEADERS}" | grep -qi "referrer-policy"
 ! echo "${HEADERS}" | grep -qi "^server:"
 
-echo "4. Verifying /health and /ready..."
+echo "4. Verifying /health, /ready, and React Workbench UI (/)..."
 curl -skf "${BASE_HTTPS}/health" | grep -q '"status":"ok"'
 curl -skf "${BASE_HTTPS}/ready" | grep -q '"status":"ready"'
+curl -skf "${BASE_HTTPS}/" | grep -qi '<div id="root"'
 
 echo "5. Verifying unauthenticated /v1/query -> 401..."
 UNAUTH_CODE="$(curl -sk -o /dev/null -w '%{http_code}' -X POST "${BASE_HTTPS}/v1/query" -H 'Content-Type: application/json' -d '{"db_id":"chinook","question":"How many artists?"}')"
