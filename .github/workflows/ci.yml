@@ -159,7 +159,7 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "${{ github.workspace }}:/out" aquasec/trivy:latest image --format cyclonedx --output /out/sbom.cdx.json text2sql-assistant:test || true
       - name: Upload SBOM Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
