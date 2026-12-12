@@ -16,14 +16,14 @@
     "clsx": "^2.1.1",
     "framer-motion": "^13.4.6",
     "lucide-react": "^1.49.0",
-    "react": "^19.2.8",
+    "react": "^19.3.1",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
