@@ -96,14 +96,16 @@ To comply with the Qwen Research License, pre-quantized merged GGUF files should
 
 ---
 
-## Multi-DB Transpilation & Execution Benchmarks (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
+## Multi-DB Transpilation & Live Execution Benchmarks (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` only)
 
 These measurements apply **strictly to the tested quantized model (`Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf` via `llama_cpp`)**:
 
-| Benchmark | Sample Size (`n`) | SQLite Execution Accuracy (95% Wilson CI) | PostgreSQL Transpile + AST Valid | MySQL Transpile + AST Valid | Live PG/MySQL Container Execution | Source JSON |
-|---|---|---|---|---|---|---|
-| **Chinook** | `40` | **77.5%** (`31/40`, CI: `62.5% – 87.7%`) | `100.0%` (`40/40`) | `100.0%` (`40/40`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_latest.json`](../results/multidb_latest.json) |
-| **E-Commerce (5-table)** | `20` | **70.0%** (`14/20`, CI: `48.1% – 85.5%`) | `100.0%` (`20/20`) | `100.0%` (`20/20`) | **NOT RUN** (requires live PG/MySQL) | [`results/multidb_business_latest.json`](../results/multidb_business_latest.json) |
+| Benchmark | Sample Size (`n`) | SQLite EX (95% Wilson CI) | PostgreSQL EX (Live) | MySQL EX (Live) | Source JSON |
+|---|---|---|---|---|---|
+| **Chinook** | `40` | **77.5%** (`31/40`, CI: `62.5% – 87.7%`) | **77.5%** (`31/40`) | **77.5%** (`31/40`) | [`results/multidb_latest.json`](../results/multidb_latest.json) |
+| **Chinook (`--enrich-schema`)** | `40` | **77.5%** (`31/40`) | **77.5%** (`31/40`) | **77.5%** (`31/40`) | [`results/multidb_enriched_latest.json`](../results/multidb_enriched_latest.json) |
+| **E-Commerce (5-table)** | `20` | **70.0%** (`14/20`, CI: `48.1% – 85.5%`) | **70.0%** (`14/20`) | **70.0%** (`14/20`) | [`results/multidb_business_latest.json`](../results/multidb_business_latest.json) |
+| **E-Commerce (`--enrich-schema`)** | `20` | **80.0%** (`16/20`, CI: `58.4% – 91.9%`) | **80.0%** (`16/20`) | **80.0%** (`16/20`) | [`results/multidb_business_enriched_latest.json`](../results/multidb_business_enriched_latest.json) |
 
 To measure live PostgreSQL and MySQL execution accuracy against running containers:
 ```bash

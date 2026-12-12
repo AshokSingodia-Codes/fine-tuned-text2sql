@@ -10,13 +10,13 @@
 
 | Check | Baseline (`docs/BASELINE.md`) | Final (`prod-readiness`) | Status |
 |---|---|---|---|
-| `pytest -q` | 135 passed, 2 skipped | **165 passed, 2 skipped** | PASS |
-| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (164 non-integration tests, 1,000 fuzz) | PASS |
+| `pytest -q` | 135 passed, 2 skipped | **168 passed, 2 skipped (or 3/3 integration PASS with Docker)** | PASS |
+| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (167 non-integration tests, 1,000 fuzz) | PASS |
 | `ruff check .` | 0 errors | **All checks passed! (0 errors)** | PASS |
-| `ruff format --check src tests scripts run.py` | 152 files formatted | **167 files already formatted** | PASS |
+| `ruff format --check src tests scripts run.py` | 152 files formatted | **171 files already formatted** | PASS |
 | `python scripts/scan_secrets.py` | PASS (0 secrets) | **PASS: Zero secrets detected** | PASS |
-| Frontend `npm test && npm run lint && npm run build` | Passed build | **5/5 unit tests pass; 0 lint errors; built in 1.60s** | PASS |
-| Playwright Workbench E2E (`npx playwright test`) | — | **1 passed, 1 skipped** (SQLite + Chrome/uvicorn PASS; PG/MySQL E2E skipped locally without Docker) | PASS |
+| Frontend `npm test && npm run lint && npm run build` | Passed build | **5/5 unit tests pass; 0 lint errors; built in 2.40s** | PASS |
+| Playwright Workbench E2E (`npx playwright test`) | — | **2 passed, 0 skipped** (SQLite + live PG + live MySQL + Chrome/uvicorn) | PASS |
 | `python scripts/eval_redteam.py --seed 42` | 97.25% Path A / 0.00% Path D | **97.25% (106/109) Path A, 100.00% (76/76) Benign, 0.00% (0/109) Path D** | PASS |
 
 *(The 2 skipped pytest cases are `test_multidb_integration_postgres` and `test_multidb_integration_mysql`, which require `T2S_TEST_PG_URL` / `T2S_TEST_MYSQL_URL` Docker containers.)*
@@ -38,6 +38,7 @@
 | **CI Fixes** | Fixed `doctor.py` for `openai_compat` without `llama_cpp`, switched Trivy step to `aquasec/trivy:latest`, enabled `-ra --tb=short` failure diagnostics, mounted repo & applied/tested `readonly_role_*.sql` in `docker-compose.test.yml` | `src/t2s/cli/doctor.py`, `.github/workflows/ci.yml`, `scripts/check_phase2.py`, `docker-compose.test.yml`, `scripts/seed_multidb.py`, `tests/test_multidb_integration.py` |
 | **Workbench A–D** | Encrypted connection manager (`CONNECTION_ENC_KEY`/Fernet), SSRF protection, privilege checks + read-only SQL generator, Docker `host.docker.internal` hint, React Workbench UI (schema tree, sortable/paginated grid, plain-English SQL explain + EXPLAIN cost guard, local feedback), prompt-privacy + `ALLOW_EXTERNAL_MODEL` guard, `docs/SECURITY_MODEL.md`, 5-step README quickstart | `src/t2s/serving/connections.py`, `src/t2s/serving/explain.py`, `frontend/src/components/SchemaTreeSidebar.jsx`, `frontend/src/components/ConnectionManagerModal.jsx`, `docs/SECURITY_MODEL.md`, `tests/test_connections_and_ssrf.py`, `tests/test_privacy_and_external_guard.py`, `frontend/tests/workbench.test.mjs` |
 | **Hardening & `v0.3.0`** | Playwright E2E + screenshots (`docs/screenshots/`), fixed `SQLiteAdapter` recursion bug, hardened SSRF (IPv4-mapped IPv6, decimal/hex/octal IPs, `do_connect` DNS rebinding), TLS `ssl_mode`, key rotation (`scripts/rotate_connection_key.py`), `/v1/connections/test` rate limit, `MAX_SAVED_CONNECTIONS`, `sessionStorage` 30-min TTL + Lock button, answer-trust cues (`restated_question`, `tables_used`, `low_confidence`), 20-question e-commerce benchmark (`14/20 = 70.0%` SQLite EX), `scripts/backup_restore.py`, `scripts/ops_doctor.py` | `frontend/e2e/workbench.spec.js`, `docs/screenshots/*.png`, `scripts/rotate_connection_key.py`, `scripts/backup_restore.py`, `scripts/ops_doctor.py`, `scripts/create_business_db.py`, `results/multidb_business_latest.json`, `tests/test_connection_security.py`, `tests/test_ops_scripts.py`, `CHANGELOG.md` |
+| **v0.4.0 Live Docker, Accuracy & Interview Kit** | Verified full Caddy TLS prod stack (`smoke_prod.sh` PASS locally & fresh clone), live PG/MySQL integration (`3/3` PASS) & Playwright E2E (`2/2` PASS), fixed SQLite double-quoted literal transpilation (`"Brazil"` -> `'Brazil'`), measured live PG/MySQL accuracy (Chinook `77.5%`, E-Commerce `70.0%` -> `80.0%` enriched), added daily quotas/bytes cap/cancel/sensitive columns, `make demo`, `docs/INTERVIEW_KIT.md`, `docs/DEMO_CHECKLIST.md`, SBOM, Dependabot, pinned Docker digests | `src/t2s/db/adapters/sql_transpile.py`, `src/t2s/db/enrichment.py`, `src/t2s/safety/sensitive.py`, `scripts/run_demo.py`, `docs/INTERVIEW_KIT.md`, `docs/DEMO_CHECKLIST.md`, `docs/THREAT_MODEL.md`, `docs/ADMIN_GUIDE.md`, `docs/TROUBLESHOOTING.md`, `.github/dependabot.yml`, `tests/test_tier1_safety_extras.py` |
 
 ---
 
@@ -50,10 +51,11 @@
 | Postgres/MySQL HTTP `/v1/query`, `/v1/databases` credential hiding, DSN scrubbing | **PASS** | Verified via local SQLAlchemy engine fixture (`tests/test_multidb_api.py`) |
 | Rotating JSONL audit log redaction & `docker-compose.prod.yml` / `Caddyfile` structure | **PASS** | Verified via `tests/test_audit_and_prod_configs.py` |
 | Fresh-clone non-Docker verification (`git clone --branch prod-readiness` into clean temp dir, no `.venv`/`models`/`data/raw`) | **PASS** | `13 passed` (`test_repo_hygiene`, `test_auth_prod`, `test_audit_and_prod_configs`, `test_openai_compat`, `test_docs_match_results`, `test_block_rate_matches_json`) |
-| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **NOT RUN – requires local Docker Compose prod stack** | CI verified `docker-compose.prod.yml config`, `Dockerfile` build, `/healthz` + `/ready`, and Trivy scan (`48922850895`); full Caddy TLS stack `smoke_prod.sh` requires local Docker |
-| `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **PASS (CI)** | Verified in GitHub Actions `Multi-DB Container Integration` (`48922850895`): seeded 15,607 rows, applied `readonly_role_*.sql`, proved `SELECT` works and `INSERT`/`UPDATE`/`DELETE`/`DROP` are blocked by validator & DB roles |
+| `scripts/smoke_prod.sh` (`https://localhost`, Caddy TLS, HTTP redirect, live container isolation) | **PASS (Local & Fresh Clone)** | Verified locally on Windows Docker Desktop + fresh temp clone: all 10 HTTPS/Caddy/header/auth/isolation/SIGTERM checks PASS |
+| `docker-compose.test.yml` live PostgreSQL & MySQL container execution | **PASS (Local & CI)** | Verified locally (`3/3` PASS) and in CI (`48948009369`): Chinook seeded, `readonly_role_*.sql` applied, `SELECT` works, `INSERT`/`UPDATE`/`DELETE`/`DROP` blocked |
 | Commercial Apache-2.0 / MIT model accuracy (`eval_spider.py --backend openai_compat`) | **NOT RUN – requires GPU** | Exact commands and blank table template documented in `docs/COMMERCIAL_MODEL_RUNBOOK.md` |
-| Multi-DB accuracy (`scripts/eval_multidb.py` on Chinook & E-Commerce) | **SQLite PASS / PG & MySQL NOT RUN** | Chinook (`n=40`): **77.5%** (`31/40`) SQLite EX, `100%` PG/MySQL transpilation (`results/multidb_latest.json`). E-Commerce (`n=20`): **70.0%** (`14/20`) SQLite EX, `100%` PG/MySQL transpilation (`results/multidb_business_latest.json`). Live PG/MySQL container execution accuracy **NOT RUN** locally (requires Docker) |
+| Multi-DB accuracy (`scripts/eval_multidb.py` on live SQLite, PG, & MySQL) | **PASS (Local Docker)** | Chinook (`n=40`): **77.5%** (`31/40`) across SQLite/PG/MySQL (`results/multidb_latest.json`; `+0.0%` with `--enrich-schema`). E-Commerce (`n=20`): **70.0%** (`14/20`) baseline -> **80.0%** (`16/20`) with `--enrich-schema --include-samples` across SQLite/PG/MySQL (`results/multidb_business_enriched_latest.json`) |
+| Tier 3 Multi-User Accounts & RBAC (`argon2`/`bcrypt`, HttpOnly cookies, CSRF) | **NOT DONE (Deferred / Planned)** | Intentionally deferred to keep `v0.4.0` / `main` clean and green; single-tenant `API_KEY` / `ADMIN_API_KEY` auth remains active |
 
 ---
 

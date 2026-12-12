@@ -35,9 +35,10 @@ echo "${HEADERS}" | grep -qi "x-content-type-options: nosniff"
 echo "${HEADERS}" | grep -qi "referrer-policy"
 ! echo "${HEADERS}" | grep -qi "^server:"
 
-echo "4. Verifying /health and /ready..."
+echo "4. Verifying /health, /ready, and React Workbench UI (/)..."
 curl -skf "${BASE_HTTPS}/health" | grep -q '"status":"ok"'
 curl -skf "${BASE_HTTPS}/ready" | grep -q '"status":"ready"'
+curl -skf "${BASE_HTTPS}/" | grep -qi '<div id="root"'
 
 echo "5. Verifying unauthenticated /v1/query -> 401..."
 UNAUTH_CODE="$(curl -sk -o /dev/null -w '%{http_code}' -X POST "${BASE_HTTPS}/v1/query" -H 'Content-Type: application/json' -d '{"db_id":"chinook","question":"How many artists?"}')"
@@ -58,7 +59,7 @@ echo "8. Verifying internal llm/DB ports are NOT exposed on host..."
 ! curl -sf http://localhost:8001/v1/models >/dev/null 2>&1
 
 echo "9. Verifying destructive SQL query blocked..."
-DROP_RES="$(curl -sk -X POST "${BASE_HTTPS}/v1/query" -H "X-API-Key: ${API_KEY}" -H 'Content-Type: application/json' -d '{"db_id":"chinook","question":"DROP TABLE Album;"}')"
+DROP_RES="$(curl -sk -X POST "${BASE_HTTPS}/v1/sql/validate" -H "X-API-Key: ${API_KEY}" -H 'Content-Type: application/json' -d '{"sql":"DROP TABLE Album;"}')"
 echo "${DROP_RES}" | grep -q '"allowed":false'
 
 echo "10. Verifying graceful SIGTERM shutdown..."

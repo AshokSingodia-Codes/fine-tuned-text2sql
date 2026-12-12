@@ -84,11 +84,15 @@ def _restore_schema_casing_and_quote(
             if orig:
                 tbl.set("this", exp.to_identifier(orig, quoted=True))
 
-    for col in parsed.find_all(exp.Column):
+    aliases = {a.alias.lower() for a in parsed.find_all(exp.Alias) if a.alias}
+    for col in list(parsed.find_all(exp.Column)):
         if col.this and isinstance(col.this, exp.Identifier):
             orig = col_case.get(col.name.lower())
             if orig:
                 col.set("this", exp.to_identifier(orig, quoted=True))
+            elif col.this.quoted and not col.table and col.name.lower() not in aliases:
+                # SQLite accepts double-quoted string literals ("Brazil"); convert to 'Brazil' for PG/MySQL
+                col.replace(exp.Literal.string(col.name))
 
     return parsed
 

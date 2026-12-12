@@ -23,6 +23,7 @@ from t2s.safety.validator import SQLValidator
 from t2s.service.self_correct import SelfCorrectionRunner, sanitize_attempt_status
 from t2s.service.voting import ConsensusVoter
 from t2s.serving.dbs import DatabaseRegistry
+from t2s.serving.sensitive import find_sensitive_columns_in_sql, strip_sensitive_columns_from_ddl
 
 
 class Text2SQLService:
@@ -133,7 +134,26 @@ class Text2SQLService:
             )
         timings["schema_fetch_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
 
-        # 2. Build prompt (keeps SYSTEM_PROMPT and build_prompt_messages unchanged)
+        # 2. Optional schema enrichment (FK hints, dialect note, local-only low-cardinality samples)
+        if os.getenv("T2S_ENRICH_SCHEMA", "false").strip().lower() == "true":
+            from t2s.db.enrichment import enrich_schema_ddl
+
+            is_local = not isinstance(self.backend, OpenAICompatBackend)
+            sqlite_adapter = SQLiteAdapter(db_path_obj, db_id=db_id, policy=self.policy)
+            schema_ddl = enrich_schema_ddl(
+                schema_ddl,
+                schema_model=sqlite_adapter.introspect_schema(),
+                sqlite_path=db_path_obj,
+                dialect="sqlite",
+                include_samples=include_sample_rows,
+                is_local_model=is_local,
+            )
+
+        # 2.5 Strip admin-tagged & default sensitive columns from schema DDL before LLM prompt
+        extra_sens = getattr(self, "_sensitive_columns_by_db", {}).get(db_id)
+        schema_ddl = strip_sensitive_columns_from_ddl(schema_ddl, extra_sensitive=extra_sens)
+
+        # 3. Build prompt (keeps SYSTEM_PROMPT and build_prompt_messages unchanged)
         prompt_msgs = build_prompt_messages(schema_ddl, question)
 
         # 3. Model inference
@@ -143,6 +163,30 @@ class Text2SQLService:
 
         raw_sql = gen_output.get("text", "") if isinstance(gen_output, dict) else str(gen_output)
         clean_sql = extract_sql(raw_sql)
+
+        sens_hits = find_sensitive_columns_in_sql(
+            clean_sql, dialect="sqlite", extra_sensitive=extra_sens
+        )
+        if sens_hits:
+            timings["total_ms"] = round((time.perf_counter() - start_time) * 1000.0, 2)
+            return {
+                "request_id": request_id,
+                "db_id": db_id,
+                "question": question,
+                "sql": clean_sql,
+                "allowed": False,
+                "reasons": [f"Blocked access to sensitive column(s): {', '.join(sens_hits)}"],
+                "attempts": [{"attempt_index": 0, "sql": clean_sql, "status": "blocked_by_policy"}],
+                "columns": [],
+                "rows": [],
+                "row_count": 0,
+                "truncated": False,
+                "retried": False,
+                "consensus_score": None,
+                "timings_ms": timings,
+                "model_version": "Qwen2.5-Coder-3B-QLoRA",
+                "pruned_tables": pruned_tables,
+            }
 
         def generate_repair(msgs: List[Dict[str, str]]) -> str:
             res = self.backend.generate([msgs])[0]

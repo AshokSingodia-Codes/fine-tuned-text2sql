@@ -46,7 +46,7 @@ from t2s.serving.metrics import (
     RETRY_COUNT,
     get_prometheus_metrics,
 )
-from t2s.serving.ratelimit import RateLimiter, default_rate_limiter
+from t2s.serving.ratelimit import RateLimiter, default_daily_quota, default_rate_limiter
 from t2s.serving.schemas import (
     ConnectionPayload,
     FeedbackRequest,
@@ -137,6 +137,7 @@ def _get_model_mode() -> str:
 # Concurrency semaphore & bounded queue control
 CONCURRENCY_SEMAPHORE = asyncio.Semaphore(serving_cfg.max_concurrent_generations)
 CURRENT_QUEUE_WAITERS = 0
+ACTIVE_QUERY_TASKS: Dict[str, asyncio.Task[Any]] = {}
 
 
 @app.on_event("shutdown")
@@ -450,6 +451,10 @@ def create_connection(
             privilege_warning=privilege_warning,
             ssl_mode=req.ssl_mode,
         )
+        if req.sensitive_columns:
+            sens_map = getattr(service, "_sensitive_columns_by_db", {})
+            sens_map[saved["id"]] = list(req.sensitive_columns)
+            service._sensitive_columns_by_db = sens_map  # type: ignore[attr-defined]
         service.db_registry.register_adapter(saved["id"], adapter)
         return {
             "connection": saved,
@@ -618,6 +623,19 @@ def delete_database(db_id: str, _admin: str = Depends(verify_admin_key)) -> Dict
     return {"deleted": db_id, "status": "ok"}
 
 
+@app.post("/v1/query/{client_request_id}/cancel", tags=["Inference"])
+async def cancel_query(
+    client_request_id: str,
+    _api_key: str = Depends(verify_api_key),
+) -> Dict[str, Any]:
+    """Cancel an in-flight /v1/query execution by client_request_id."""
+    task = ACTIVE_QUERY_TASKS.get(client_request_id)
+    if task is not None and not task.done():
+        task.cancel()
+        return {"status": "cancelling", "client_request_id": client_request_id}
+    return {"status": "not_found_or_done", "client_request_id": client_request_id}
+
+
 @app.post("/v1/query", response_model=QueryResponse, tags=["Inference"])
 async def query_text2sql(
     req: QueryRequest,
@@ -635,6 +653,7 @@ async def query_text2sql(
         client_ip = forwarded.split(",")[0].strip()
     rate_limit_key = api_key or client_ip or "global"
     default_rate_limiter.check_rate_limit(rate_limit_key)
+    default_daily_quota.check_and_increment(rate_limit_key)
 
     # 2. Check request queue depth limit (reject with 503 if overloaded)
     if CURRENT_QUEUE_WAITERS >= serving_cfg.max_queue_depth:
@@ -653,25 +672,37 @@ async def query_text2sql(
             CURRENT_QUEUE_WAITERS -= 1
             QUEUE_DEPTH.set(CURRENT_QUEUE_WAITERS)
 
-            # Enforce max execution timeout (default 30.0s)
+            # Enforce max execution timeout (default 30.0s) and track task for cancel
+            cid = (req.client_request_id or "").strip()
+            query_task = asyncio.create_task(
+                asyncio.to_thread(
+                    service.process_query,
+                    db_id=req.db_id,
+                    question=req.question,
+                    include_sample_rows=req.include_sample_rows,
+                    enable_consensus=req.enable_consensus,
+                    n_samples=min(req.n_samples, 5),
+                )
+            )
+            if cid:
+                ACTIVE_QUERY_TASKS[cid] = query_task
             try:
                 res = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        service.process_query,
-                        db_id=req.db_id,
-                        question=req.question,
-                        include_sample_rows=req.include_sample_rows,
-                        enable_consensus=req.enable_consensus,
-                        n_samples=min(req.n_samples, 5),
-                    ),
+                    query_task,
                     timeout=serving_cfg.request_timeout_seconds,
                 )
+            except asyncio.CancelledError:
+                raise HTTPException(status_code=499, detail="Query cancelled by user.")
             except asyncio.TimeoutError:
+                query_task.cancel()
                 REQUEST_COUNT.labels(endpoint="/v1/query", status="timeout_504").inc()
                 raise HTTPException(
                     status_code=504,
                     detail=f"Query generation timed out after {serving_cfg.request_timeout_seconds} seconds",
                 )
+            finally:
+                if cid:
+                    ACTIVE_QUERY_TASKS.pop(cid, None)
 
         total_sec = res["timings_ms"].get("total_ms", 0.0) / 1000.0
         LATENCY_HISTOGRAM.labels(stage="total").observe(total_sec)
@@ -699,6 +730,21 @@ async def query_text2sql(
             retried=res["retried"],
             execution_time_ms=res["timings_ms"].get("total_ms", 0.0),
         )
+
+        # Enforce max result bytes cap (default 512 KB)
+        max_result_bytes = int(os.getenv("MAX_RESULT_BYTES", str(512 * 1024)))
+        if res.get("rows"):
+            kept_rows = []
+            acc_bytes = 2
+            for row in res["rows"]:
+                r_bytes = len(json.dumps(row, default=str).encode("utf-8")) + 1
+                if acc_bytes + r_bytes > max_result_bytes and kept_rows:
+                    res["truncated"] = True
+                    break
+                kept_rows.append(row)
+                acc_bytes += r_bytes
+            res["rows"] = kept_rows
+            res["row_count"] = len(kept_rows)
 
         res["model_mode"] = _get_model_mode()
         res["row_cap_hit"] = bool(

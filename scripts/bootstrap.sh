@@ -16,20 +16,32 @@ if [ ! -f ".env.prod.example" ]; then
   exit 1
 fi
 
+PY_BIN=""
+for cand in python3 python ".venv/Scripts/python.exe" ".venv/bin/python"; do
+  if command -v "${cand}" >/dev/null 2>&1 && "${cand}" -c "import sys" >/dev/null 2>&1; then
+    PY_BIN="${cand}"
+    break
+  fi
+done
+if [ -z "${PY_BIN}" ]; then
+  echo "[ERROR] Python 3 is required for bootstrap." >&2
+  exit 1
+fi
+
 gen_key() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 24
   else
-    python3 -c "import secrets; print(secrets.token_hex(24))"
+    "${PY_BIN}" -c "import secrets; print(secrets.token_hex(24))"
   fi
 }
 
 QUERY_KEY="$(gen_key)"
 ADMIN_KEY="$(gen_key)"
-ENC_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
+ENC_KEY="$("${PY_BIN}" -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
 
 cp .env.prod.example .env
-python3 - <<EOF
+"${PY_BIN}" - <<EOF
 from pathlib import Path
 p = Path(".env")
 txt = p.read_text(encoding="utf-8")

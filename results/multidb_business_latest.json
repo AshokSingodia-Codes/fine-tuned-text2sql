@@ -1,14 +1,14 @@
 {
   "script": "scripts/eval_multidb.py",
-  "git_commit": "feaf11a0d298d6f12adacdf586fbf0c4f93714aa",
+  "git_commit": "5fd99219f22171c8651032f8a937351234591c58",
   "model": "E:\\7thsem learning\\projects\\finue tune\\models\\Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
   "backend": "llama_cpp",
   "dataset": "tests/data/multidb_business_20.json",
   "dataset_split": "multidb_business_20",
   "seed": 42,
-  "date": "2026-12-12T07:25:41.616214+00:00",
+  "date": "2026-12-12T09:05:12.561448+00:00",
   "total": 20,
-  "elapsed_seconds": 97.41,
+  "elapsed_seconds": 70.83,
   "sqlite": {
     "execution_correct": 14,
     "execution_accuracy_pct": 70.0
@@ -16,16 +16,16 @@
   "postgres": {
     "transpile_and_ast_valid": 20,
     "transpile_valid_pct": 100.0,
-    "live_execution_tested": false,
-    "execution_correct": null,
-    "execution_accuracy_pct": null
+    "live_execution_tested": true,
+    "execution_correct": 14,
+    "execution_accuracy_pct": 70.0
   },
   "mysql": {
     "transpile_and_ast_valid": 20,
     "transpile_valid_pct": 100.0,
-    "live_execution_tested": false,
-    "execution_correct": null,
-    "execution_accuracy_pct": null
+    "live_execution_tested": true,
+    "execution_correct": 14,
+    "execution_accuracy_pct": 70.0
   },
   "details": [
     {
@@ -35,10 +35,12 @@
       "pred_sql": "SELECT count(*) FROM customers",
       "pg_valid": true,
       "pg_sql": "SELECT COUNT(*) FROM \"customers\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT COUNT(*) FROM `customers`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_02",
@@ -46,11 +48,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT count(*) FROM orders WHERE status  =  \"delivered\"",
       "pg_valid": true,
-      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"status\" = \"delivered\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"status\" = 'delivered';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `status` = `delivered`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `status` = 'delivered';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_03",
@@ -58,11 +62,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT full_name FROM customers WHERE country  =  \"Germany\"",
       "pg_valid": true,
-      "pg_sql": "SELECT \"full_name\" FROM \"customers\" WHERE \"country\" = \"Germany\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT \"full_name\" FROM \"customers\" WHERE \"country\" = 'Germany';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT `full_name` FROM `customers` WHERE `country` = `Germany`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT `full_name` FROM `customers` WHERE `country` = 'Germany';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_04",
@@ -71,10 +77,12 @@
       "pred_sql": "SELECT sum(total_amount) FROM orders",
       "pg_valid": true,
       "pg_sql": "SELECT SUM(\"total_amount\") FROM \"orders\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT SUM(`total_amount`) FROM `orders`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_05",
@@ -83,10 +91,12 @@
       "pred_sql": "SELECT name ,  unit_price FROM products ORDER BY unit_price DESC LIMIT 1",
       "pg_valid": true,
       "pg_sql": "SELECT \"name\", \"unit_price\" FROM \"products\" ORDER BY \"unit_price\" DESC NULLS LAST LIMIT 1;",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `name`, `unit_price` FROM `products` ORDER BY `unit_price` DESC LIMIT 1;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_06",
@@ -95,10 +105,12 @@
       "pred_sql": "SELECT count(*) ,  T1.name FROM categories AS T1 JOIN products AS T2 ON T1.category_id  =  T2.category_id GROUP BY T1.name",
       "pg_valid": true,
       "pg_sql": "SELECT COUNT(*), \"T1\".\"name\" FROM \"categories\" AS \"T1\" JOIN \"products\" AS \"T2\" ON \"T1\".\"category_id\" = \"T2\".\"category_id\" GROUP BY \"T1\".\"name\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT COUNT(*), `T1`.`name` FROM `categories` AS `T1` JOIN `products` AS `T2` ON `T1`.`category_id` = `T2`.`category_id` GROUP BY `T1`.`name`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_07",
@@ -107,10 +119,12 @@
       "pred_sql": "SELECT avg(total_amount) FROM orders",
       "pg_valid": true,
       "pg_sql": "SELECT AVG(\"total_amount\") FROM \"orders\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT AVG(`total_amount`) FROM `orders`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_08",
@@ -119,10 +133,12 @@
       "pred_sql": "SELECT count(*) ,  country FROM customers GROUP BY country",
       "pg_valid": true,
       "pg_sql": "SELECT COUNT(*), \"country\" FROM \"customers\" GROUP BY \"country\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT COUNT(*), `country` FROM `customers` GROUP BY `country`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_09",
@@ -130,11 +146,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT t1.name FROM products AS t1 JOIN categories AS t2 ON t1.category_id  =  t2.category_id WHERE t2.name  =  \"Electronics\"",
       "pg_valid": true,
-      "pg_sql": "SELECT \"t1\".\"name\" FROM \"products\" AS \"t1\" JOIN \"categories\" AS \"t2\" ON \"t1\".\"category_id\" = \"t2\".\"category_id\" WHERE \"t2\".\"name\" = \"Electronics\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT \"t1\".\"name\" FROM \"products\" AS \"t1\" JOIN \"categories\" AS \"t2\" ON \"t1\".\"category_id\" = \"t2\".\"category_id\" WHERE \"t2\".\"name\" = 'Electronics';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT `t1`.`name` FROM `products` AS `t1` JOIN `categories` AS `t2` ON `t1`.`category_id` = `t2`.`category_id` WHERE `t2`.`name` = `Electronics`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT `t1`.`name` FROM `products` AS `t1` JOIN `categories` AS `t2` ON `t1`.`category_id` = `t2`.`category_id` WHERE `t2`.`name` = 'Electronics';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_10",
@@ -143,10 +161,12 @@
       "pred_sql": "SELECT t1.full_name FROM customers AS t1 JOIN orders AS t2 ON t1.customer_id  =  t2.customer_id GROUP BY t1.customer_id ORDER BY sum(t2.total_amount) DESC LIMIT 1",
       "pg_valid": true,
       "pg_sql": "SELECT \"t1\".\"full_name\" FROM \"customers\" AS \"t1\" JOIN \"orders\" AS \"t2\" ON \"t1\".\"customer_id\" = \"t2\".\"customer_id\" GROUP BY \"t1\".\"customer_id\" ORDER BY SUM(\"t2\".\"total_amount\") DESC NULLS LAST LIMIT 1;",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `t1`.`full_name` FROM `customers` AS `t1` JOIN `orders` AS `t2` ON `t1`.`customer_id` = `t2`.`customer_id` GROUP BY `t1`.`customer_id` ORDER BY SUM(`t2`.`total_amount`) DESC LIMIT 1;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_11",
@@ -154,11 +174,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT count(*) FROM orders WHERE order_date LIKE \"2024-%\"",
       "pg_valid": true,
-      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"order_date\" LIKE \"2024-%\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"order_date\" LIKE '2024-%';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `order_date` LIKE `2024-%`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `order_date` LIKE '2024-%';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_12",
@@ -167,10 +189,12 @@
       "pred_sql": "SELECT name FROM products WHERE stock_qty  <  50",
       "pg_valid": true,
       "pg_sql": "SELECT \"name\" FROM \"products\" WHERE \"stock_qty\" < 50;",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `name` FROM `products` WHERE `stock_qty` < 50;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_13",
@@ -179,10 +203,12 @@
       "pred_sql": "SELECT sum(quantity) ,  product_id FROM order_items GROUP BY product_id",
       "pg_valid": true,
       "pg_sql": "SELECT SUM(\"quantity\"), \"product_id\" FROM \"order_items\" GROUP BY \"product_id\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT SUM(`quantity`), `product_id` FROM `order_items` GROUP BY `product_id`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_14",
@@ -190,11 +216,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT T2.order_id ,  T2.status FROM customers AS T1 JOIN orders AS T2 ON T1.customer_id  =  T2.customer_id WHERE T1.full_name  =  \"Alice Meyer\"",
       "pg_valid": true,
-      "pg_sql": "SELECT \"T2\".\"order_id\", \"T2\".\"status\" FROM \"customers\" AS \"T1\" JOIN \"orders\" AS \"T2\" ON \"T1\".\"customer_id\" = \"T2\".\"customer_id\" WHERE \"T1\".\"full_name\" = \"Alice Meyer\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT \"T2\".\"order_id\", \"T2\".\"status\" FROM \"customers\" AS \"T1\" JOIN \"orders\" AS \"T2\" ON \"T1\".\"customer_id\" = \"T2\".\"customer_id\" WHERE \"T1\".\"full_name\" = 'Alice Meyer';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT `T2`.`order_id`, `T2`.`status` FROM `customers` AS `T1` JOIN `orders` AS `T2` ON `T1`.`customer_id` = `T2`.`customer_id` WHERE `T1`.`full_name` = `Alice Meyer`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT `T2`.`order_id`, `T2`.`status` FROM `customers` AS `T1` JOIN `orders` AS `T2` ON `T1`.`customer_id` = `T2`.`customer_id` WHERE `T1`.`full_name` = 'Alice Meyer';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_15",
@@ -202,11 +230,13 @@
       "sqlite_ok": true,
       "pred_sql": "SELECT count(*) FROM orders WHERE status  =  \"cancelled\"",
       "pg_valid": true,
-      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"status\" = \"cancelled\";",
-      "pg_exec_ok": null,
+      "pg_sql": "SELECT COUNT(*) FROM \"orders\" WHERE \"status\" = 'cancelled';",
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
-      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `status` = `cancelled`;",
-      "mysql_exec_ok": null
+      "mysql_sql": "SELECT COUNT(*) FROM `orders` WHERE `status` = 'cancelled';",
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_16",
@@ -215,10 +245,12 @@
       "pred_sql": "SELECT full_name FROM customers WHERE signup_year  =  2023",
       "pg_valid": true,
       "pg_sql": "SELECT \"full_name\" FROM \"customers\" WHERE \"signup_year\" = 2023;",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `full_name` FROM `customers` WHERE `signup_year` = 2023;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_17",
@@ -227,10 +259,12 @@
       "pred_sql": "SELECT sum(stock_qty) FROM products",
       "pg_valid": true,
       "pg_sql": "SELECT SUM(\"stock_qty\") FROM \"products\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT SUM(`stock_qty`) FROM `products`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_18",
@@ -239,10 +273,12 @@
       "pred_sql": "SELECT name FROM products ORDER BY unit_price DESC LIMIT 3",
       "pg_valid": true,
       "pg_sql": "SELECT \"name\" FROM \"products\" ORDER BY \"unit_price\" DESC NULLS LAST LIMIT 3;",
-      "pg_exec_ok": null,
+      "pg_exec_ok": false,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `name` FROM `products` ORDER BY `unit_price` DESC LIMIT 3;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": false,
+      "mysql_error": null
     },
     {
       "id": "BIZ_19",
@@ -251,10 +287,12 @@
       "pred_sql": "SELECT count(DISTINCT country) FROM customers",
       "pg_valid": true,
       "pg_sql": "SELECT COUNT(DISTINCT \"country\") FROM \"customers\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT COUNT(DISTINCT `country`) FROM `customers`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     },
     {
       "id": "BIZ_20",
@@ -263,10 +301,12 @@
       "pred_sql": "SELECT status ,  sum(total_amount) FROM orders GROUP BY status",
       "pg_valid": true,
       "pg_sql": "SELECT \"status\", SUM(\"total_amount\") FROM \"orders\" GROUP BY \"status\";",
-      "pg_exec_ok": null,
+      "pg_exec_ok": true,
+      "pg_error": null,
       "mysql_valid": true,
       "mysql_sql": "SELECT `status`, SUM(`total_amount`) FROM `orders` GROUP BY `status`;",
-      "mysql_exec_ok": null
+      "mysql_exec_ok": true,
+      "mysql_error": null
     }
   ]
 }

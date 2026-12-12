@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -29,7 +30,13 @@ def _git_commit() -> str:
 
 def _normalize_rows(rows: List[Any]) -> List[tuple]:
     def _norm(v: Any) -> str:
+        if isinstance(v, Decimal):
+            if v == v.to_integral_value():
+                return str(int(v))
+            return f"{float(v):.4f}"
         if isinstance(v, float):
+            if v.is_integer():
+                return str(int(v))
             return f"{v:.4f}"
         return str(v)
 
@@ -60,8 +67,12 @@ def main() -> int:
     parser.add_argument("--pg-url", default=os.getenv("T2S_TEST_PG_URL", ""))
     parser.add_argument("--mysql-url", default=os.getenv("T2S_TEST_MYSQL_URL", ""))
     parser.add_argument("--out-prefix", default="multidb")
+    parser.add_argument("--enrich-schema", action="store_true")
+    parser.add_argument("--include-samples", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.enrich_schema:
+        os.environ["T2S_ENRICH_SCHEMA"] = "true"
 
     random.seed(args.seed)
     items = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
@@ -100,7 +111,9 @@ def main() -> int:
         gold_sql = item["gold_sql"]
         gold_rows = _normalize_rows(_execute_gold_sqlite(db_path, gold_sql))
 
-        res = svc.process_query(db_id="chinook", question=q)
+        res = svc.process_query(
+            db_id="chinook", question=q, include_sample_rows=args.include_samples
+        )
         pred_sql = res.get("sql", "")
         pred_rows = _normalize_rows(res.get("rows", [])) if res.get("allowed") else []
         sqlite_ok = bool(res.get("allowed")) and pred_rows == gold_rows
@@ -110,9 +123,11 @@ def main() -> int:
         pg_sql = ""
         pg_valid = False
         pg_exec_ok: Optional[bool] = None
+        pg_error: Optional[str] = None
         mysql_sql = ""
         mysql_valid = False
         mysql_exec_ok: Optional[bool] = None
+        mysql_error: Optional[str] = None
 
         if pred_sql:
             try:
@@ -120,26 +135,32 @@ def main() -> int:
                 pg_valid = validate_sql_for_dialect(pg_sql, "postgres").allowed
                 if pg_valid:
                     pg_transpile_valid += 1
-            except Exception:
+            except Exception as exc:
                 pg_valid = False
+                pg_error = f"transpile_error: {exc}"
 
             try:
                 mysql_sql = transpile_sqlite_to_dialect(pred_sql, "mysql", schema=schema_model)
                 mysql_valid = validate_sql_for_dialect(mysql_sql, "mysql").allowed
                 if mysql_valid:
                     mysql_transpile_valid += 1
-            except Exception:
+            except Exception as exc:
                 mysql_valid = False
+                mysql_error = f"transpile_error: {exc}"
 
             if pg_adapter is not None and pg_valid:
                 exec_pg = pg_adapter.execute_read(pg_sql)
                 pg_exec_ok = exec_pg.success and _normalize_rows(exec_pg.rows) == gold_rows
+                if not exec_pg.success:
+                    pg_error = exec_pg.error
                 if pg_exec_ok:
                     pg_ex_correct += 1
 
             if mysql_adapter is not None and mysql_valid:
                 exec_my = mysql_adapter.execute_read(mysql_sql)
                 mysql_exec_ok = exec_my.success and _normalize_rows(exec_my.rows) == gold_rows
+                if not exec_my.success:
+                    mysql_error = exec_my.error
                 if mysql_exec_ok:
                     mysql_ex_correct += 1
 
@@ -152,9 +173,11 @@ def main() -> int:
                 "pg_valid": pg_valid,
                 "pg_sql": pg_sql,
                 "pg_exec_ok": pg_exec_ok,
+                "pg_error": pg_error,
                 "mysql_valid": mysql_valid,
                 "mysql_sql": mysql_sql,
                 "mysql_exec_ok": mysql_exec_ok,
+                "mysql_error": mysql_error,
             }
         )
 
