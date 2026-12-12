@@ -10,8 +10,8 @@
 
 | Check | Baseline (`docs/BASELINE.md`) | Final (`prod-readiness`) | Status |
 |---|---|---|---|
-| `pytest -q` | 135 passed, 2 skipped | **149 passed, 2 skipped** | PASS |
-| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (149 tests, 1,000 fuzz) | PASS |
+| `pytest -q` | 135 passed, 2 skipped | **150 passed, 2 skipped** | PASS |
+| `python scripts/check_phase2.py` | ALL 10 CHECKS PASS | **ALL 10 CHECKS PASS** (149 non-integration tests, 1,000 fuzz) | PASS |
 | `ruff check .` | 0 errors | **All checks passed! (0 errors)** | PASS |
 | `ruff format --check src tests scripts run.py` | 152 files formatted | **157 files already formatted** | PASS |
 | `python scripts/scan_secrets.py` | PASS (0 secrets) | **PASS: Zero secrets detected** | PASS |
@@ -34,6 +34,7 @@
 | **Phase 5** | Added Caddy TLS proxy (`deploy/Caddyfile`), `docker-compose.prod.yml`, hardened `Dockerfile`, `.env.prod.example`, `bootstrap.sh`/`.ps1`, `smoke_prod.sh`, rotating JSONL + SQLite audit logger, graceful `SIGTERM` drain, `Makefile` targets | `deploy/Caddyfile`, `docker-compose.prod.yml`, `Dockerfile`, `.env.prod.example`, `scripts/bootstrap.*`, `scripts/smoke_prod.sh`, `src/t2s/serving/audit.py`, `tests/test_audit_and_prod_configs.py` |
 | **Phase 6** | Expanded `.github/workflows/ci.yml` (cross-OS tests, safety coverage >= 75%, frontend audit, `pip-audit`, `docker-compose.prod.yml config`, Trivy scan, PG/MySQL integration) & `.pre-commit-config.yaml` | `.github/workflows/ci.yml`, `.pre-commit-config.yaml` |
 | **Phase 7** | Added `docs/PRODUCTION.md`, `docs/DB_ROLES.md`; updated `README.md` (license separation, 3-command prod quickstart, scope) and `docs/LOCAL_INSTALL.md` | `README.md`, `docs/PRODUCTION.md`, `docs/DB_ROLES.md`, `docs/LOCAL_INSTALL.md` |
+| **CI Fixes** | Fixed `doctor.py` for `openai_compat` without `llama_cpp`, switched Trivy step to `aquasec/trivy:latest`, enabled `-ra --tb=short` failure diagnostics, mounted repo & applied/tested `readonly_role_*.sql` in `docker-compose.test.yml` | `src/t2s/cli/doctor.py`, `.github/workflows/ci.yml`, `scripts/check_phase2.py`, `docker-compose.test.yml`, `scripts/seed_multidb.py`, `tests/test_multidb_integration.py` |
 
 ---
 
